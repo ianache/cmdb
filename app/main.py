@@ -42,7 +42,7 @@ async def request_context(request: Request, call_next):
     request_id = request.state.request_id = new_request_id(request.headers.get("X-Request-ID"))
     request.state.error_code = request.state.principal = None
     try:
-        if request.url.path not in PUBLIC_PATHS:
+        if request.scope["path"] not in PUBLIC_PATHS:
             request.state.principal = await _authenticate(request)
         response = await call_next(request)
     except DomainError as exc:

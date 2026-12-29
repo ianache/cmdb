@@ -33,6 +33,7 @@ def test_stdio_server_exposes_documented_tools():
     ({}, "MCP_ACTOR"),
     ({"MCP_ACTOR": "bot"}, "MCP_ROLES"),
     ({"MCP_ACTOR": "bot", "MCP_ROLES": "cmdb-editor,owner"}, "owner"),
+    ({"MCP_ACTOR": "bot", "MCP_ROLES": " , "}, "MCP_ROLES"),
     ({"MCP_ACTOR": "b" * 300, "MCP_ROLES": "cmdb-editor"}, "MCP_ACTOR"),
 ])
 def test_server_does_not_start_without_a_valid_identity(identity, message):

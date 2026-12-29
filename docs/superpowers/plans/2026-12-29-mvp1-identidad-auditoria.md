@@ -41,8 +41,8 @@
 
 **Interfaces — Produces:** `Principal(subject: str, name: str | None, roles: frozenset[str])` with `.can(permission) -> bool`; `WriteContext(principal, channel, request_id, reason=None)`; `audit_service.record(session, action, object_type, object_id, before=None, after=None)`; `idempotent_write(operation, *, context, key, endpoint, payload, status_code=201)`.
 
-- [ ] Tests: one event per write with actor, before and after values, reason and `request_id`; supersede leaves two events; a failed write leaves none; an idempotent retry adds none; an operation that records nothing raises and rolls back; another actor reusing a key gets 409.
-- [ ] Run them, see them fail; implement; `uv run pytest` green; commit.
+- [x] Tests: one event per write with actor, before and after values, reason and `request_id`; supersede leaves two events; a failed write leaves none; an idempotent retry adds none; an operation that records nothing raises and rolls back; another actor reusing a key gets 409.
+- [x] Run them, see them fail; implement; `uv run pytest` green; commit.
 
 ### Task 2: Authentication and roles in REST (US-19, US-20)
 
@@ -50,32 +50,32 @@
 
 **Interfaces — Consumes:** Task 1's `Principal`, `WriteContext`. **Produces:** `TokenVerifier(issuer, audience, jwks_url=None, roles_claim="roles").verify(token) -> Principal`; dependencies `require(permission)`, `Editor`, `CatalogAdmin`.
 
-- [ ] Unit tests: signature, issuer, audience, expiry, missing claims, algorithm, unknown `kid`, provider down, nested roles claim.
-- [ ] Integration tests: every route without a token is 401; table of route × role gives 403 or passes; a route missing from the table fails.
-- [ ] Run them, see them fail; implement; green; commit.
+- [x] Unit tests: signature, issuer, audience, expiry, missing claims, algorithm, unknown `kid`, provider down, nested roles claim.
+- [x] Integration tests: every route without a token is 401; table of route × role gives 403 or passes; a route missing from the table fails.
+- [x] Run them, see them fail; implement; green; commit.
 
 ### Task 3: Audit query (US-23)
 
 **Files:** Create `app/api/v1/audit.py`. Modify `app/services/audit_service.py`, `tests/integration/test_audit.py`.
 
-- [ ] Tests for `GET /api/v1/audit-events`: filters `object_type`, `object_id`, `actor`, `from`, `to`; newest first; `limit` 1 to 200 and `cursor`; editor 403, auditor 200.
-- [ ] Red, implement, green, commit.
+- [x] Tests for `GET /api/v1/audit-events`: filters `object_type`, `object_id`, `actor`, `from`, `to`; newest first; `limit` 1 to 200 and `cursor`; editor 403, auditor 200.
+- [x] Red, implement, green, commit.
 
 ### Task 4: MCP identity (US-21)
 
 **Files:** Modify `app/mcp_server.py`, `tests/unit/test_mcp_server.py`, `tests/integration/test_mcp_tools.py`.
 
-- [ ] Tests: without `MCP_ACTOR` or `MCP_ROLES`, or with an unknown role, the process exits with a message; a reader identity gets `FORBIDDEN` on a write; events carry `mcp:<name>`, channel `MCP` and the `request_id` of the log line.
-- [ ] Red, implement, green, commit.
+- [x] Tests: without `MCP_ACTOR` or `MCP_ROLES`, or with an unknown role, the process exits with a message; a reader identity gets `FORBIDDEN` on a write; events carry `mcp:<name>`, channel `MCP` and the `request_id` of the log line.
+- [x] Red, implement, green, commit.
 
 ### Task 5: Safe operation (US-24)
 
 **Files:** Create `app/db/grants.py`, `scripts/backup.py`, `scripts/dev_env.py`, `tests/integration/test_operations.py`. Modify `app/db/session.py`, `db/alembic/env.py`, `docker-compose.yml`, `.github/workflows/ci.yml`.
 
-- [ ] Tests: importing the app without `DATABASE_URL` fails with a message; the runtime account cannot `UPDATE`, `DELETE` or `TRUNCATE audit_event` and can do everything the app needs; a dump restored into an empty database has the same rows; restoring over a non-empty database is refused; a failed dump leaves no file.
-- [ ] Red, implement, green, commit.
+- [x] Tests: importing the app without `DATABASE_URL` fails with a message; the runtime account cannot `UPDATE`, `DELETE` or `TRUNCATE audit_event` and can do everything the app needs; a dump restored into an empty database has the same rows; restoring over a non-empty database is refused; a failed dump leaves no file.
+- [x] Red, implement, green, commit.
 
 ### Task 6: Documentation and diagrams
 
-- [ ] `docs/seguridad.md`; update `README.md`, `docs/mcp.md`, `docs/database.md`, `AGENTS.md`, `docs/c4/workspace.dsl`.
-- [ ] Run the documented commands from a clean database.
+- [x] `docs/seguridad.md`; update `README.md`, `docs/mcp.md`, `docs/database.md`, `AGENTS.md`, `docs/c4/workspace.dsl`.
+- [x] Run the documented commands from a clean database.

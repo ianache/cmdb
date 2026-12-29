@@ -36,13 +36,17 @@ def test_grants_replace_whatever_the_account_had(owner):
         # As the MySQL image grants it: with the underscore escaped.
         escaped = OWNER.database.replace("_", "\\_")
         owner.exec_driver_sql(f"GRANT ALL ON `{escaped}`.* TO '{user}'@'%%'")
+        owner.exec_driver_sql(f"CREATE ROLE '{user}_r'")
+        owner.exec_driver_sql(f"GRANT ALL ON `{OWNER.database}`.* TO '{user}_r'")
+        owner.exec_driver_sql(f"GRANT '{user}_r' TO '{user}'@'%%'")
         grants.apply(OWNER, user)
         found = "\n".join(row[0] for row in owner.exec_driver_sql(f"SHOW GRANTS FOR '{user}'@'%%'"))
+        assert f"{user}_r" not in found
         assert "ALL PRIVILEGES" not in found and "DELETE" not in found
         assert f"GRANT SELECT, INSERT ON `{OWNER.database}`.`audit_event`" in found
         assert f"GRANT SELECT, INSERT, UPDATE ON `{OWNER.database}`.`ci`" in found
     finally:
-        owner.execute(text(f"DROP USER '{user}'@'%'"))
+        owner.execute(text(f"DROP USER IF EXISTS '{user}'@'%', '{user}_r'@'%'"))
 
 
 @pytest.mark.parametrize("user", [OWNER.username, "a'b", ""])
@@ -108,3 +112,25 @@ def test_the_api_does_not_start_without_its_configuration(missing):
     )
     assert result.returncode != 0
     assert f"{missing} is not set" in result.stderr
+
+
+def test_a_local_host_name_still_means_that_port(tmp_path):
+    """MySQL clients take `localhost` for the Unix socket and ignore the port."""
+    with pytest.raises(backup.BackupError):
+        backup.dump(OWNER.set(host="localhost", port=1), tmp_path / "copy.sql.gz")
+
+
+@pytest.mark.parametrize("command", [
+    ["app.db.grants", "no_such_account"], ["scripts.backup", "restore", "{file}", "restore_never"],
+])
+def test_operator_mistakes_are_one_line(command, tmp_path):
+    file = tmp_path / "copy.sql.gz"
+    file.write_bytes(gzip.compress(b"-- Dump completed"))
+    url = OWNER if "grants" in command[0] else OWNER.set(password="wrong-secret")
+    env = os.environ | {"MIGRATION_DATABASE_URL": url.render_as_string(hide_password=False)}
+    result = subprocess.run(
+        [sys.executable, "-m", *(c.replace("{file}", str(file)) for c in command)],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode != 0 and result.stderr
+    assert "Traceback" not in result.stderr and "wrong-secret" not in result.stderr

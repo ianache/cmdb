@@ -41,7 +41,7 @@ Cada escritura guarda un evento en `audit_event`, dentro de su misma transacció
 
 - El motivo es opcional: cabecera `X-Change-Reason` en REST o argumento `reason` en MCP, hasta 500 caracteres.
 - Reemplazar una relación deja dos eventos: el cierre de la anterior y el alta de la nueva.
-- Un reintento con la misma `Idempotency-Key` no repite el evento. Otro usuario no puede reutilizar esa clave.
+- Un reintento con la misma `Idempotency-Key` no repite el evento. Otro usuario no puede reutilizar esa clave; tampoco se reconocen las claves guardadas antes de la revisión 0005, que responden `409`.
 - Se consulta con `GET /api/v1/audit-events`, del más reciente al más antiguo; `next_cursor` da la página siguiente.
 
 La cuenta de la aplicación puede leer y añadir eventos, no cambiarlos ni borrarlos. La cuenta propietaria sí puede, así que guarda sus credenciales aparte.
@@ -55,7 +55,7 @@ uv run alembic upgrade head
 uv run python -m app.db.grants cmdb_app
 ```
 
-`grants` retira **todos** los permisos de esa cuenta, también en otras bases, y le da solo los que la aplicación usa. Debe ser una cuenta dedicada. Repítelo tras cada migración.
+`grants` retira **todos** los permisos y roles de esa cuenta, también en otras bases, y le da solo los que la aplicación usa. Debe ser una cuenta dedicada. Repítelo tras cada migración.
 
 ## Copia y restauración
 

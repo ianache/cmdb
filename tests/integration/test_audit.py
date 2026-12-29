@@ -4,8 +4,9 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
-from app.db.session import SessionLocal
+from app.db.session import SessionLocal, get_db
 from app.db.tx import idempotent_write
 from app.domain.context import Principal, WriteContext
 from app.schemas import CiTypeInput
@@ -118,3 +119,37 @@ def test_audit_query_filters_and_pages(as_user, catalog):
     assert len(auditor.get("/audit-events", actor=actor, **{"from": middle}).json()["items"]) == 2
     assert len(auditor.get("/audit-events", actor=actor, to=middle).json()["items"]) == 2
     assert auditor.get("/audit-events", limit=201).status_code == 422
+
+
+def test_every_kind_of_write_records_its_content(api, catalog):
+    """The event holds what the API answered, or at least what identifies the object."""
+    tag, func = catalog["tag"], catalog["functionality"]
+    ci_type = api.create("/ci-types", {"code": f"K-{tag}", "name": "k"})
+    rel_type = next(t for t in api.get("/rel-types").json() if t["id"] == catalog["rel_type"])
+    epic = api.create("/epics", {"external_key": f"E-{tag}", "title": "e"})
+    story = api.create("/user-stories", {
+        "external_key": f"US-{tag}", "title": "s", "functionality_id": func, "epic_id": epic["id"],
+        "acceptance_criteria": [{"code": "1", "description": "a"}]})
+    ac = story["acceptance_criteria"][0]["id"]
+    case = {"code": f"TC-{tag}", "title": "t", "functionality_id": func, "ac_ids": [ac], "steps_ref": "ref"}
+    case_id = api.create("/test-cases", case)["id"]
+    for kind, content in (
+        ("ci_type", ci_type), ("rel_type", rel_type), ("epic", epic), ("user_story", story),
+        ("test_case", case | {"id": case_id}),
+    ):
+        [event] = events(kind, content["id"])
+        assert (event["action"], event["before_json"], event["after_json"]) == ("create", None, content)
+
+    guid = api.create("/rels", rel_payload(catalog))["guid"]
+    api.post(f"/rels/{guid}/close", {"thru_date": "2026-03-01T00:00:00"})
+    closed = events("rel", guid)[-1]
+    assert (closed["before_json"], closed["after_json"]) == ({"thru_date": None}, {"thru_date": "2026-03-01T00:00:00"})
+
+
+def test_the_session_of_a_route_cannot_write(tag):
+    for session in get_db():
+        for _ in range(2):  # also after a commit
+            with pytest.raises(OperationalError, match="READ ONLY"):
+                session.execute(text("INSERT INTO ci_type (code, name) VALUES (:c, 'x')"), {"c": f"D-{tag}"})
+            session.rollback()
+            session.commit()

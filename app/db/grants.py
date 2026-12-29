@@ -7,6 +7,7 @@ import re
 import sys
 
 from sqlalchemy import URL, create_engine, make_url, text
+from sqlalchemy.exc import ArgumentError, DBAPIError
 
 from app.config import ConfigError, required
 
@@ -37,6 +38,13 @@ def apply(owner: URL, user: str, host: str = "%") -> None:
             account = f"'{user}'@'{host}'"
             # Everything, because a grant on the whole database would outweigh the ones below.
             connection.exec_driver_sql(f"REVOKE ALL PRIVILEGES, GRANT OPTION FROM {account}".replace("%", "%%"), ())
+            roles = connection.execute(
+                text("SELECT from_user, from_host FROM mysql.role_edges WHERE to_user = :u AND to_host = :h"),
+                {"u": user, "h": host},
+            ).all()
+            for role, role_host in roles:
+                sql = f"REVOKE `{role}`@`{role_host}` FROM {account}"
+                connection.exec_driver_sql(sql.replace("%", "%%"), ())
             for table in tables:
                 sql = f"GRANT {_privileges(table)} ON `{owner.database}`.`{table}` TO {account}"
                 connection.exec_driver_sql(sql.replace("%", "%%"), ())
@@ -49,7 +57,9 @@ def main() -> None:
         sys.exit("Usage: python -m app.db.grants <account> [host, by default %]")
     try:
         apply(make_url(required("MIGRATION_DATABASE_URL")), *sys.argv[1:])
-    except (ConfigError, ValueError) as exc:
+    except DBAPIError as exc:
+        sys.exit(f"MySQL: {exc.orig}")
+    except (ArgumentError, ConfigError, ValueError) as exc:
         sys.exit(str(exc))
     print(f"{sys.argv[1]} can read and write, and only add to the audit trail.")
 

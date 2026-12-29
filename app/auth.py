@@ -36,14 +36,14 @@ class KeyStore:
         self._reachable = False
 
     def get(self, kid: str | None) -> jwt.PyJWK:
-        if (key := self._find(kid)) and time.monotonic() - self._loaded_at < REFRESH_SECONDS:
+        age = time.monotonic() - self._loaded_at
+        if (key := self._find(kid)) and age <= MAX_AGE_SECONDS:
+            if age >= REFRESH_SECONDS:
+                self._refresh_in_background()
             return key
         with self._lock:
-            now = time.monotonic()
-            fresh = now - self._loaded_at < REFRESH_SECONDS
-            if not (fresh and self._find(kid)) and now - self._tried_at >= RETRY_SECONDS:
-                self._refresh(now)
-            if now - self._loaded_at > MAX_AGE_SECONDS:
+            self._refresh_if_due()
+            if time.monotonic() - self._loaded_at > MAX_AGE_SECONDS:
                 self._keys = {}
             if key := self._find(kid):
                 return key
@@ -51,22 +51,42 @@ class KeyStore:
                 raise AuthUnavailableError("The identity provider is not answering, retry later")
             raise UnauthenticatedError("The token was signed with an unknown key")
 
+    def _refresh_in_background(self) -> None:
+        """Known keys keep working while the issuer answers, however long it takes."""
+        if not self._lock.acquire(blocking=False):
+            return
+
+        def run():
+            try:
+                self._refresh_if_due()
+            finally:
+                self._lock.release()
+
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except RuntimeError:
+            self._lock.release()
+
     def _find(self, kid: str | None) -> jwt.PyJWK | None:
         keys = self._keys
         if kid is None and len(keys) == 1:
             return next(iter(keys.values()))
         return keys.get(kid)
 
-    def _refresh(self, now: float) -> None:
-        self._tried_at = now
+    def _refresh_if_due(self) -> None:
+        """Call it holding the lock."""
+        started = time.monotonic()
+        if started - self._tried_at < RETRY_SECONDS:
+            return
         try:
             keys = jwt.PyJWKSet.from_dict(self._fetch()).keys
+            self._keys = {k.key_id: k for k in keys if k.public_key_use in (None, "sig")}
+            self._loaded_at, self._reachable = started, True
         except Exception:
             self._reachable = False
             logger.exception("Could not load the signing keys")
-            return
-        self._keys = {k.key_id: k for k in keys if k.public_key_use in (None, "sig")}
-        self._loaded_at, self._reachable = now, True
+        finally:
+            self._tried_at = time.monotonic()
 
 
 def _check_url(url: str) -> str:
@@ -134,7 +154,12 @@ class TokenVerifier:
         subject = claims["sub"]
         if not 0 < len(subject) <= MAX_SUBJECT:
             raise UnauthenticatedError("The token has no usable subject")
-        return Principal(subject, self._name(claims), self._roles(claims))
+        principal = Principal(subject, self._name(claims), self._roles(claims))
+        try:
+            f"{principal.subject}{principal.name}".encode()
+        except UnicodeError as exc:
+            raise UnauthenticatedError("The token names its subject with invalid text") from exc
+        return principal
 
     @staticmethod
     def _name(claims: dict) -> str | None:

@@ -9,7 +9,16 @@ from app.config import required
 engine = create_engine(required("DATABASE_URL"), pool_pre_ping=True, isolation_level="READ COMMITTED")
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
+# Queries get connections that refuse to write, so app/db/tx.py, which audits, is the only way in.
+read_engine = create_engine(
+    engine.url,
+    pool_pre_ping=True,
+    isolation_level="READ COMMITTED",
+    connect_args={"init_command": "SET SESSION TRANSACTION READ ONLY"},
+)
+ReadSession = sessionmaker(bind=read_engine, expire_on_commit=False)
+
 
 def get_db() -> Generator[Session, None, None]:
-    with SessionLocal() as session:
+    with ReadSession() as session:
         yield session

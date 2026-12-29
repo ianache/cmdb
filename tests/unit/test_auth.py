@@ -1,3 +1,4 @@
+import threading
 import time
 
 import httpx
@@ -132,3 +133,36 @@ def test_provider_down_never_opens_access(idp, clock):
 def test_plain_http_is_only_for_this_machine():
     with pytest.raises(ValueError, match="https"):
         TokenVerifier("http://idp.example", AUDIENCE)
+
+
+def test_a_hanging_provider_does_not_delay_known_keys(idp, clock):
+    source, release = Source(idp), threading.Event()
+    store = KeyStore(source)
+    store.get(idp.kid)
+
+    def hang():
+        source.calls += 1
+        release.wait(10)
+        raise httpx.ReadTimeout("slow")
+
+    store._fetch = hang
+    clock[0] += auth.REFRESH_SECONDS + 1
+    started = time.perf_counter()
+    try:
+        assert all(store.get(idp.kid) for _ in range(20))
+        assert time.perf_counter() - started < 1
+        assert source.calls == 2, "one refresh at a time"
+    finally:
+        release.set()
+
+
+def test_discovery_of_another_issuer_is_refused(idp, monkeypatch):
+    monkeypatch.setattr(auth, "_get_json", lambda url: {"issuer": "https://other.example", "jwks_uri": idp.issuer})
+    with pytest.raises(AuthUnavailableError):
+        TokenVerifier(idp.issuer, AUDIENCE).verify(idp.token("ana"))
+
+
+@pytest.mark.parametrize("claims", [{"sub": "a\ud800"}, {"preferred_username": "a\ud800"}])
+def test_unstorable_names_are_rejected(verifier, idp, claims):
+    with pytest.raises(UnauthenticatedError):
+        verifier.verify(idp.token("ana", **claims))

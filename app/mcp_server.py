@@ -16,7 +16,7 @@ from fastmcp.server.middleware import Middleware
 from pydantic import Field
 
 from app.config import ConfigError, required
-from app.db.session import SessionLocal
+from app.db.session import ReadSession
 from app.db.tx import idempotent_write
 from app.domain.context import ROLES, Permission, Principal, WriteContext
 from app.domain.exceptions import DomainError, ForbiddenError
@@ -45,6 +45,8 @@ def load_identity() -> Principal:
     if len(name) > 200:
         raise ConfigError("MCP_ACTOR is too long: at most 200 characters")
     roles = frozenset(r.strip() for r in required("MCP_ROLES").split(",") if r.strip())
+    if not roles:
+        raise ConfigError(f"MCP_ROLES is empty. Use {', '.join(ROLES)}")
     if unknown := roles - ROLES.keys():
         raise ConfigError(f"MCP_ROLES has unknown roles: {', '.join(sorted(unknown))}. Use {', '.join(ROLES)}")
     # The prefix keeps a server from passing for the user of a token.
@@ -153,7 +155,7 @@ def tool_analyze_change_impact(ci_id: int, as_of: UtcDateTime | None = None, max
     """CIs, functionalities, stories, criteria and test cases affected by changing a CI."""
     if not 0 <= max_depth <= 20:
         raise ToolError("max_depth must be between 0 and 20")
-    with SessionLocal() as session:
+    with ReadSession() as session:
         return analyze_ci_impact(session, ci_id=ci_id, as_of=as_of, max_depth=max_depth)
 
 

@@ -17,6 +17,7 @@ import zlib
 from pathlib import Path
 
 from sqlalchemy import URL, create_engine, make_url, text
+from sqlalchemy.exc import ArgumentError, DBAPIError
 
 from app.config import ConfigError, required
 
@@ -31,7 +32,8 @@ def _client(program: str, url: URL, *options: str) -> dict:
     """Arguments for Popen. The password travels in the environment, not in the process list."""
     if not (path := shutil.which(program)):
         raise BackupError(f"{program} is not installed: it comes with the MySQL client")
-    account = [f"--host={url.host}", f"--port={url.port or 3306}", f"--user={url.username}"]
+    # Without the protocol, clients take `localhost` for the Unix socket and ignore the port.
+    account = ["--protocol=TCP", f"--host={url.host}", f"--port={url.port or 3306}", f"--user={url.username}"]
     return {
         "args": [path, *account, "--default-character-set=utf8mb4", *options],
         "env": os.environ | {"MYSQL_PWD": url.password or ""},
@@ -114,7 +116,9 @@ def main() -> None:
         else:
             for table, count in restore(url, arguments.file, arguments.database).items():
                 print(f"{count:>10}  {table}")
-    except (BackupError, ConfigError, OSError) as exc:
+    except DBAPIError as exc:
+        sys.exit(f"MySQL: {exc.orig}")
+    except (ArgumentError, BackupError, ConfigError, OSError) as exc:
         sys.exit(str(exc))
 
 
