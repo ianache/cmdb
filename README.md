@@ -15,5 +15,17 @@ uv run uvicorn app.main:app --reload --port 8000
 ## Pruebas
 
 ```bash
-uv run pytest -v
+uv run pytest tests/unit          # sin base de datos
+uv run pytest tests/integration   # requiere MySQL (docker compose up -d --wait)
 ```
+
+El workflow `ci` ejecuta ambas en cada push y en cada pull request.
+
+## Diagramas C4
+
+El modelo está en [`docs/c4/workspace.dsl`](docs/c4/workspace.dsl) (Structurizr DSL). Al cambiarlo, el workflow `c4` regenera los SVG y los guarda en la misma rama. Para generarlos en local: `scripts/render-c4.sh` (requiere Docker).
+
+![Contexto](docs/c4/1-contexto.svg)
+![Contenedores](docs/c4/2-contenedores.svg)
+
+Componentes: [API REST](docs/c4/3-componentes-api.svg) · [Servidor MCP](docs/c4/3-componentes-mcp.svg)
