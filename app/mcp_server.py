@@ -24,3 +24,7 @@ def tool_register_test_case(payload: RegisterTestCaseRequest) -> dict:
 def tool_analyze_change_impact(ci_id: int, as_of: str | None = None, max_depth: int = 5) -> dict:
     with SessionLocal() as session:
         return analyze_ci_impact(session, ci_id=ci_id, as_of=as_of, max_depth=max_depth)
+
+
+if __name__ == "__main__":
+    mcp.run()  # stdio

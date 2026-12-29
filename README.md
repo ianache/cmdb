@@ -12,6 +12,10 @@ export DATABASE_URL="mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/c
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
+## Agentes (MCP)
+
+Para usar las tools desde Claude Code o Codex, sigue la [guía del servidor MCP](docs/mcp.md).
+
 ## Pruebas
 
 ```bash
