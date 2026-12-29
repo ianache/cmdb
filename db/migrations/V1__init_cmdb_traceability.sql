@@ -8,7 +8,6 @@ CREATE TABLE ci_type (
   code VARCHAR(64) NOT NULL,
   name VARCHAR(120) NOT NULL,
   description VARCHAR(500) NULL,
-  is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT uq_ci_type_code UNIQUE (code)
 ) ENGINE=InnoDB;
@@ -106,12 +105,6 @@ CREATE TABLE functionality_edge (
   INDEX idx_fe_child (child_functionality_id)
 ) ENGINE=InnoDB;
 
--- One row, locked by every edge insert so two writers cannot close a cycle together.
-CREATE TABLE dag_lock (
-  id TINYINT UNSIGNED PRIMARY KEY
-) ENGINE=InnoDB;
-INSERT INTO dag_lock (id) VALUES (1);
-
 CREATE TABLE epic (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   external_key VARCHAR(64) NOT NULL,
@@ -164,7 +157,7 @@ CREATE TABLE test_case_ac_trace (
 ) ENGINE=InnoDB;
 
 CREATE TABLE idempotency_key (
-  idempotency_key VARCHAR(128) COLLATE utf8mb4_0900_bin NOT NULL,
+  idempotency_key VARCHAR(128) NOT NULL,
   endpoint VARCHAR(128) NOT NULL,
   request_hash CHAR(64) NOT NULL,
   response_json JSON NOT NULL,

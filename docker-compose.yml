@@ -16,7 +16,6 @@ services:
       - --innodb-lock-wait-timeout=15
     volumes:
       - mysql_cmdb_data:/var/lib/mysql
-      - ./db/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_dev_password"]
       interval: 5s

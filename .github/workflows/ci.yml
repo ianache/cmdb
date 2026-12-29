@@ -31,9 +31,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: Apply schema
+      - name: Adopt a database created from the first published schema
         run: |
           mysql -h 127.0.0.1 -uroot -proot_dev_password cmdb_traceability < db/migrations/V1__init_cmdb_traceability.sql
+          uv run --locked alembic stamp 0001
+          uv run --locked alembic upgrade head
+        env:
+          DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
+      - name: Downgrade to empty and upgrade again
+        run: |
+          uv run --locked alembic downgrade base
+          uv run --locked alembic upgrade head
+        env:
+          DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
       - name: Apply seed twice (must be idempotent)
         run: |
           for i in 1 2; do

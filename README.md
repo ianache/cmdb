@@ -5,7 +5,9 @@ Servicio backend en **FastAPI**, **FastMCP** y **MySQL 8.0** que materializa el 
 ## Arranque local (MySQL 8.0 + FastAPI)
 
 ```bash
-docker compose up -d --wait   # el primer arranque aplica db/migrations automáticamente
+docker compose up -d --wait
+uv sync
+uv run alembic upgrade head    # crea o actualiza el esquema; ver docs/database.md
 mysql -h 127.0.0.1 -uroot -proot_dev_password --default-character-set=utf8mb4 cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
 uv sync
 export DATABASE_URL="mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability"
@@ -28,7 +30,7 @@ La vigencia es inclusiva al consultar: en el instante exacto de un reemplazo apa
 
 La API **no tiene autenticación**: no la expongas.
 
-Si tienes una base creada con una versión anterior del esquema, recréala con `docker compose down -v`.
+El esquema está versionado con Alembic: ver [docs/database.md](docs/database.md).
 
 ## Agentes (MCP)
 

@@ -7,7 +7,8 @@ El servidor `app/mcp_server.py` funciona por **stdio**: el agente lo arranca com
 Necesitas [uv](https://docs.astral.sh/uv/) y Docker. Desde la raíz del repositorio:
 
 ```bash
-docker compose up -d --wait   # MySQL 8.0 con el esquema aplicado (si tienes una base anterior: docker compose down -v)
+docker compose up -d --wait   # MySQL 8.0
+uv run alembic upgrade head   # crea o actualiza el esquema (ver database.md)
 docker exec -i cmdb-mysql8 mysql --default-character-set=utf8mb4 -uroot -proot_dev_password cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
 uv sync                       # instala dependencias antes de que lo arranque el agente
 ```

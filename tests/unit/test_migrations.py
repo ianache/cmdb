@@ -1,0 +1,30 @@
+"""A published migration is never edited: change the schema with a new revision."""
+import hashlib
+from pathlib import Path
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# Add one line per new revision. Never change an existing one.
+RELEASED = {
+    "db/migrations/V1__init_cmdb_traceability.sql": "62a3063f820fb757ba64840f968c432fc26b58f507142357f173bff070db517e",
+    "db/alembic/versions/0001_init_cmdb_traceability.py": "4000a5bb4b05bd9dde5c0265f53bc5576c1893bcbce7bd5addb8600174785925",
+    "db/alembic/versions/0002_ci_type_active_flag.py": "4f75ba42af10fbd97b282219859e3544f1f8d7fc53b3870914ad9fc59a135bc3",
+    "db/alembic/versions/0003_dag_lock.py": "e15a6cd94ed8a65b6d2ab361c2f75fc96dfe04b7992dfc4438072ec7a0a68068",
+    "db/alembic/versions/0004_case_sensitive_idempotency_key.py": "135907c4234d88c736135038d2997855198dde9823eaab827ffdb9c5db1454ba",
+}
+
+
+def test_released_migrations_are_unchanged():
+    files = [*ROOT.glob("db/migrations/*.sql"), *ROOT.glob("db/alembic/versions/*.py")]
+    found = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    assert found == RELEASED
+
+
+def test_history_is_linear_with_one_head():
+    scripts = ScriptDirectory.from_config(Config(ROOT / "alembic.ini"))
+    revisions = [r.revision for r in scripts.walk_revisions()]
+    assert revisions == ["0004", "0003", "0002", "0001"]
+    assert len(scripts.get_heads()) == 1

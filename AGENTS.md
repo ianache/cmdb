@@ -13,3 +13,6 @@
 - No duplicar lógica de negocio en routers FastAPI ni en tools FastMCP: ambos delegan a `app/services/`.
 - Toda escritura mutante soporta `Idempotency-Key` y mapea errores a los códigos de dominio acordados.
 - Ejecutar `pytest` contra MySQL 8.0 antes de cerrar PR-1 en adelante.
+
+## Base de datos
+- Todo cambio de esquema es una revisión nueva de Alembic (`uv run alembic revision -m "..."`). Nunca edites una publicada: ver `docs/database.md`.
