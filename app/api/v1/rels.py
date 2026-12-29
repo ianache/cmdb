@@ -55,15 +55,16 @@ def create_rel(
         return json.loads(cached["response_json"]) if isinstance(cached["response_json"], str) else cached["response_json"]
 
     try:
-        with db.begin():
-            result = create_rel_atomic(db, payload)
-            db.execute(
-                text("""
-                    INSERT INTO idempotency_key (idempotency_key, endpoint, request_hash, response_json, status_code)
-                    VALUES (:k, :e, :h, CAST(:r AS JSON), :s)
-                """),
-                {"k": idempotency_key, "e": endpoint, "h": req_hash, "r": json.dumps(result), "s": 201},
-            )
+        # The idempotency lookup above already opened this session's transaction.
+        result = create_rel_atomic(db, payload)
+        db.execute(
+            text("""
+                INSERT INTO idempotency_key (idempotency_key, endpoint, request_hash, response_json, status_code)
+                VALUES (:k, :e, :h, CAST(:r AS JSON), :s)
+            """),
+            {"k": idempotency_key, "e": endpoint, "h": req_hash, "r": json.dumps(result), "s": 201},
+        )
+        db.commit()
         return result
     except Exception as exc:
         raise _map_domain_error(exc) from exc
@@ -91,14 +92,15 @@ def supersede_rel(
 
     try:
         result = supersede_rel_with_retry(SessionLocal, rel_guid, payload)
-        with db.begin():
-            db.execute(
-                text("""
-                    INSERT INTO idempotency_key (idempotency_key, endpoint, request_hash, response_json, status_code)
-                    VALUES (:k, :e, :h, CAST(:r AS JSON), :s)
-                """),
-                {"k": idempotency_key, "e": endpoint, "h": req_hash, "r": json.dumps(result), "s": 200},
-            )
+        # The idempotency lookup above already opened this session's transaction.
+        db.execute(
+            text("""
+                INSERT INTO idempotency_key (idempotency_key, endpoint, request_hash, response_json, status_code)
+                VALUES (:k, :e, :h, CAST(:r AS JSON), :s)
+            """),
+            {"k": idempotency_key, "e": endpoint, "h": req_hash, "r": json.dumps(result), "s": 200},
+        )
+        db.commit()
         return result
     except Exception as exc:
         raise _map_domain_error(exc) from exc
