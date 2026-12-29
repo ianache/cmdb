@@ -1,24 +1,13 @@
-from datetime import datetime, timezone
-from sqlalchemy import text
+"""Impact of changing a CI: derived on every call, never stored."""
+from datetime import datetime
+
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
+from app.schemas import to_utc_naive, utc_now
+from app.services.common import require_row
 
-def analyze_ci_impact(
-    session: Session,
-    ci_id: int,
-    as_of: str | datetime | None = None,
-    max_depth: int = 5,
-    max_dag_depth: int = 10,
-) -> dict:
-    if as_of is None:
-        as_of_dt = datetime.now(timezone.utc).replace(tzinfo=None)
-    elif isinstance(as_of, str):
-        as_of_dt = datetime.fromisoformat(as_of).replace(tzinfo=None)
-    else:
-        as_of_dt = as_of.replace(tzinfo=None)
-
-    rows = session.execute(
-        text("""
+_WALK = """
             WITH RECURSIVE
             active_rel AS (
               SELECT r.id, r.rel_type_id
@@ -55,28 +44,64 @@ def analyze_ci_impact(
             impacted_funcs AS (
               SELECT DISTINCT functionality_id FROM func_dag
             )
-            SELECT
-              f.id AS functionality_id,
-              f.code AS functionality_code,
-              f.name AS functionality_name,
-              f.anchor_ci_id,
-              COUNT(DISTINCT us.id) AS user_stories_count,
-              COUNT(DISTINCT ac.id) AS acceptance_criteria_count,
-              COUNT(DISTINCT tc.id) AS test_cases_count
-            FROM impacted_funcs ifu
-            JOIN functionality f ON f.id = ifu.functionality_id
-            LEFT JOIN user_story us ON us.functionality_id = f.id
-            LEFT JOIN acceptance_criteria ac ON ac.user_story_id = us.id
-            LEFT JOIN test_case tc ON tc.functionality_id = f.id
-            GROUP BY f.id, f.code, f.name, f.anchor_ci_id
-            ORDER BY f.code
-        """),
-        {
-            "root_ci_id": ci_id,
-            "as_of": as_of_dt,
-            "max_depth": max_depth,
-            "max_dag_depth": max_dag_depth,
-        },
+"""
+
+
+def _ids_by_functionality(session: Session, sql: str, functionality_ids: list[int]) -> dict[int, list[int]]:
+    found: dict[int, list[int]] = {f: [] for f in functionality_ids}
+    if functionality_ids:
+        query = text(sql).bindparams(bindparam("ids", expanding=True))
+        for functionality_id, item_id in session.execute(query, {"ids": functionality_ids}):
+            found[functionality_id].append(item_id)
+    return found
+
+
+def analyze_ci_impact(
+    session: Session,
+    ci_id: int,
+    as_of: datetime | None = None,
+    max_depth: int = 5,
+    max_dag_depth: int = 50,
+) -> dict:
+    require_row(session, "ci", ci_id)
+    params = {
+        "root_ci_id": ci_id,
+        "as_of": to_utc_naive(as_of) if as_of else utc_now(),
+        "max_depth": max_depth,
+        "max_dag_depth": max_dag_depth,
+    }
+    ci_ids = session.execute(text(_WALK + "SELECT ci_id FROM impacted_cis ORDER BY ci_id"), params).scalars().all()
+    functionalities = session.execute(
+        text(
+            _WALK + "SELECT f.id AS functionality_id, f.code AS functionality_code, f.name AS functionality_name,"
+            " f.anchor_ci_id FROM impacted_funcs i JOIN functionality f ON f.id = i.functionality_id ORDER BY f.code"
+        ),
+        params,
     ).mappings().all()
 
-    return {"root_ci_id": ci_id, "impacts": [dict(r) for r in rows]}
+    ids = [f["functionality_id"] for f in functionalities]
+    stories = _ids_by_functionality(
+        session, "SELECT functionality_id, id FROM user_story WHERE functionality_id IN :ids ORDER BY id", ids
+    )
+    criteria = _ids_by_functionality(
+        session,
+        "SELECT us.functionality_id, ac.id FROM acceptance_criteria ac"
+        " JOIN user_story us ON us.id = ac.user_story_id WHERE us.functionality_id IN :ids ORDER BY ac.id",
+        ids,
+    )
+    cases = _ids_by_functionality(
+        session, "SELECT functionality_id, id FROM test_case WHERE functionality_id IN :ids ORDER BY id", ids
+    )
+    impacts = [
+        dict(f)
+        | {
+            "user_story_ids": stories[f["functionality_id"]],
+            "acceptance_criteria_ids": criteria[f["functionality_id"]],
+            "test_case_ids": cases[f["functionality_id"]],
+            "user_stories_count": len(stories[f["functionality_id"]]),
+            "acceptance_criteria_count": len(criteria[f["functionality_id"]]),
+            "test_cases_count": len(cases[f["functionality_id"]]),
+        }
+        for f in functionalities
+    ]
+    return {"root_ci_id": ci_id, "impacted_ci_ids": list(ci_ids), "impacts": impacts}
