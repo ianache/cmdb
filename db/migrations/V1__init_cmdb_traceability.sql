@@ -106,6 +106,12 @@ CREATE TABLE functionality_edge (
   INDEX idx_fe_child (child_functionality_id)
 ) ENGINE=InnoDB;
 
+-- One row, locked by every edge insert so two writers cannot close a cycle together.
+CREATE TABLE dag_lock (
+  id TINYINT UNSIGNED PRIMARY KEY
+) ENGINE=InnoDB;
+INSERT INTO dag_lock (id) VALUES (1);
+
 CREATE TABLE epic (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   external_key VARCHAR(64) NOT NULL,
