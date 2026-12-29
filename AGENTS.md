@@ -14,5 +14,10 @@
 - Toda escritura mutante soporta `Idempotency-Key` y mapea errores a los códigos de dominio acordados.
 - Ejecutar `pytest` contra MySQL 8.0 antes de cerrar PR-1 en adelante.
 
+- Toda escritura pasa por `idempotent_write` con un `WriteContext` y registra su evento con `audit_service.record` en la misma transacción; si no, se revierte.
+- Toda ruta declara su permiso (`Editor`, `CatalogAdmin` o `require(...)`) y se añade a la tabla de `tests/integration/test_auth.py`. Toda tool MCP lo declara en `@tool(...)`.
+- Sin valores por defecto para credenciales ni para la configuración de acceso: ver `docs/seguridad.md`.
+
 ## Base de datos
 - Todo cambio de esquema es una revisión nueva de Alembic (`uv run alembic revision -m "..."`). Nunca edites una publicada: ver `docs/database.md`.
+- `audit_event` solo admite inserciones.

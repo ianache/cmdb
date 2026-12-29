@@ -3,8 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from sqlalchemy import text
 
-from app.db.session import SessionLocal
-
 from .conftest import error_code
 
 
@@ -85,7 +83,7 @@ def test_user_story_and_acs_are_created_together(api, catalog, tag):
     assert bad.status_code == 404
 
 
-def test_test_case_survives_deleting_its_story(api, catalog, tag):
+def test_test_case_survives_deleting_its_story(owner, api, catalog, tag):
     story = api.create(
         "/user-stories",
         {"external_key": f"US-{tag}", "title": "s", "functionality_id": catalog["functionality"],
@@ -97,8 +95,7 @@ def test_test_case_survives_deleting_its_story(api, catalog, tag):
     assert (unknown_ac.status_code, error_code(unknown_ac)) == (404, "DOMAIN_NOT_FOUND")
     created = api.create("/test-cases", case | {"ac_ids": [ac_id, ac_id]})
 
-    with SessionLocal() as s, s.begin():
-        s.execute(text("DELETE FROM user_story WHERE id = :id"), {"id": story["id"]})
+    owner.execute(text("DELETE FROM user_story WHERE id = :id"), {"id": story["id"]})
 
     suite = api.get(f"/functionalities/{catalog['functionality']}/test-cases").json()
     assert [(t["id"], t["ac_ids"]) for t in suite] == [(created["id"], [])]

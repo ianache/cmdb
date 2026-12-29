@@ -1,12 +1,17 @@
 """Integration tests: need MySQL 8.0 with db/migrations applied (see README)."""
 import json
 import logging
+import os
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, make_url
 
 from app.main import app
+
+# The application account can neither delete nor create databases; some tests must.
+OWNER = make_url(os.environ.get("MIGRATION_DATABASE_URL", "mysql+pymysql://unset@127.0.0.1:1/none"))
 
 
 class Api:
@@ -29,6 +34,14 @@ class Api:
         response = self.post(path, payload)
         assert response.status_code == 201, response.text
         return response.json()
+
+
+@pytest.fixture
+def owner():
+    engine = create_engine(OWNER, isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        yield connection
+    engine.dispose()
 
 
 @pytest.fixture

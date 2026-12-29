@@ -3,12 +3,12 @@ services:
     image: mysql:8.0.40
     container_name: cmdb-mysql8
     environment:
-      MYSQL_ROOT_PASSWORD: root_dev_password
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run python3 scripts/dev_env.py first}
       MYSQL_DATABASE: cmdb_traceability
       MYSQL_USER: cmdb_app
-      MYSQL_PASSWORD: cmdb_app_password
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run python3 scripts/dev_env.py first}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
@@ -17,7 +17,7 @@ services:
     volumes:
       - mysql_cmdb_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_dev_password"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot"]
       interval: 5s
       timeout: 5s
       retries: 20
