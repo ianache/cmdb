@@ -1,0 +1,15 @@
+# AGENTS.md — github.com/ianache/cmdb
+
+## Dominio e invariantes no negociables
+- **Modelo canónico de relaciones:** `rel` + `rel_role` (slots `{1, 2}`) + `rel_role_type` + `rel_type`. Prohibido crear atajos directos `ci <-> rel_type`.
+- **Catálogo extensible:** `Composition` y `Hierarchy` son ejemplos de `rel_type`, no tipos cerrados ni entidades separadas.
+- **Integridad de roles:** En toda transacción de escritura, `ci.ci_type_id` debe coincidir con `rel_role_type.allowed_ci_type_id`.
+- **Vigencia temporal:** `rel.guid` único; `from_date` obligatorio; `thru_date` nullable (`from_date <= thru_date`); `supersede_rel` debe bloquear con `FOR UPDATE` y operar en una sola TX.
+- **Anclaje y DAG funcional:** `functionality.anchor_ci_id` representa el `belongs_to` de mayor composición; `functionality_edge` es un DAG reutilizable (sin ciclos).
+- **Trazabilidad ágil/QA:** `user_story` -> exactamente 1 `functionality`; `acceptance_criteria` -> 1 `user_story`; `test_case` -> propiedad principal en `functionality` con trazabilidad opcional `N:M` a `acceptance_criteria`.
+- **Impacto:** Siempre derivado y deduplicado por `as_of` (sin persistir atajos de `impact_to` como fuente de verdad).
+
+## Reglas de implementación
+- No duplicar lógica de negocio en routers FastAPI ni en tools FastMCP: ambos delegan a `app/services/`.
+- Toda escritura mutante soporta `Idempotency-Key` y mapea errores a los códigos de dominio acordados.
+- Ejecutar `pytest` contra MySQL 8.0 antes de cerrar PR-1 en adelante.

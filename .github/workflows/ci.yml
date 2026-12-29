@@ -1,0 +1,30 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0.40
+        env:
+          MYSQL_ROOT_PASSWORD: root_dev_password
+          MYSQL_DATABASE: cmdb_traceability
+          MYSQL_USER: cmdb_app
+          MYSQL_PASSWORD: cmdb_app_password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot_dev_password"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Apply schema
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot_dev_password cmdb_traceability < db/migrations/V1__init_cmdb_traceability.sql
+      - name: Run pytest
+        env:
+          DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
+        run: uv run pytest -v

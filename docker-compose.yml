@@ -1,0 +1,27 @@
+services:
+  mysql:
+    image: mysql:8.0.40
+    container_name: cmdb-mysql8
+    environment:
+      MYSQL_ROOT_PASSWORD: root_dev_password
+      MYSQL_DATABASE: cmdb_traceability
+      MYSQL_USER: cmdb_app
+      MYSQL_PASSWORD: cmdb_app_password
+    ports:
+      - "3306:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --transaction-isolation=READ-COMMITTED
+      - --innodb-lock-wait-timeout=15
+    volumes:
+      - mysql_cmdb_data:/var/lib/mysql
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_dev_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql_cmdb_data:

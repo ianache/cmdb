@@ -1,0 +1,20 @@
+[project]
+name = "cmdb-backend"
+version = "0.1.0"
+description = "Configuration Management & Traceability backend (MySQL 8.0, FastAPI, FastMCP)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.7.0",
+    "sqlalchemy>=2.0.30",
+    "pymysql>=1.1.1",
+    "fastmcp>=2.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.6.0",
+]
