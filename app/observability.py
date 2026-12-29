@@ -19,11 +19,14 @@ def new_request_id(incoming: str | None = None) -> str:
     return uuid.uuid4().hex
 
 
-def log_call(*, request_id: str, started: float, error_code: str | None, **target: str) -> None:
+def log_call(
+    *, request_id: str, started: float, error_code: str | None, actor: str | None = None, **target: str
+) -> None:
     """`target` is endpoint=... for REST or tool=... for MCP."""
     entry = {
         "request_id": request_id,
         **target,
+        "actor": actor,
         "duration_ms": round((time.perf_counter() - started) * 1000, 2),
         "error_code": error_code,
     }

@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from app.db.session import SessionLocal
 
-from .conftest import Api, error_code
+from .conftest import error_code
 
 
 @pytest.fixture
@@ -52,11 +52,11 @@ def test_cycles_are_rejected(api, func):
     assert link(api, a, 999999999).status_code == 404
 
 
-def test_concurrent_opposite_edges_cannot_form_a_cycle(func):
+def test_concurrent_opposite_edges_cannot_form_a_cycle(admin, func):
     for attempt in range(5):
         a, b = func(f"x{attempt}"), func(f"y{attempt}")
         with ThreadPoolExecutor(2) as pool:
-            codes = sorted(pool.map(lambda e: link(Api(), *e).status_code, [(a, b), (b, a)]))
+            codes = sorted(pool.map(lambda e: link(admin(), *e).status_code, [(a, b), (b, a)]))
         assert codes == [201, 409]
 
 

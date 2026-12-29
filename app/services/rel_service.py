@@ -19,6 +19,7 @@ from app.schemas import (
     SupersedeRelRequest,
     utc_now,
 )
+from app.services.audit_service import record
 from app.services.common import insert, require_row
 
 
@@ -91,11 +92,16 @@ def _insert_rel(
             " VALUES (:rel_id, :type, :role_type, :ci, :slot)",
             rel_id=rel_id, type=rel_type_id, role_type=roles[slot].rel_role_type_id, ci=roles[slot].ci_id, slot=slot,
         )
+    created = {
+        "guid": guid, "rel_type_id": rel_type_id, "from_date": start, "thru_date": end,
+        "roles": [roles[slot].model_dump() for slot in (1, 2)],
+    }
+    record(session, "create", "rel", guid, after=created)
 
 
 def _lock_open_rel(session: Session, guid: str) -> dict:
     row = session.execute(
-        text("SELECT id, rel_type_id, from_date, thru_date FROM rel WHERE guid = :guid FOR UPDATE"),
+        text("SELECT id, guid, rel_type_id, from_date, thru_date FROM rel WHERE guid = :guid FOR UPDATE"),
         {"guid": guid},
     ).mappings().first()
     if not row:
@@ -109,6 +115,7 @@ def _set_thru_date(session: Session, rel: dict, end: datetime) -> None:
     if end < rel["from_date"]:
         raise TemporalOverlapError("thru_date cannot be earlier than from_date")
     session.execute(text("UPDATE rel SET thru_date = :end WHERE id = :id"), {"end": end, "id": rel["id"]})
+    record(session, "close", "rel", rel["guid"], {"thru_date": rel["thru_date"]}, {"thru_date": end})
 
 
 def create_rel(session: Session, payload: CreateRelRequest) -> dict:

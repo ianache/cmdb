@@ -46,3 +46,19 @@ class ConcurrencyDeadlockError(DomainError):
     code = "CONCURRENCY_DEADLOCK"
     http_status = 503
     retryable = True
+
+
+class UnauthenticatedError(DomainError):
+    code = "UNAUTHENTICATED"
+    http_status = 401
+
+
+class ForbiddenError(DomainError):
+    code = "FORBIDDEN"
+    http_status = 403
+
+
+class AuthUnavailableError(DomainError):
+    code = "AUTH_UNAVAILABLE"
+    http_status = 503
+    retryable = True

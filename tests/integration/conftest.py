@@ -1,4 +1,6 @@
 """Integration tests: need MySQL 8.0 with db/migrations applied (see README)."""
+import json
+import logging
 from uuid import uuid4
 
 import pytest
@@ -8,18 +10,20 @@ from app.main import app
 
 
 class Api:
-    def __init__(self) -> None:
-        self.client = TestClient(app)
+    def __init__(self, token: str) -> None:
+        self.client = TestClient(app, headers={"Authorization": f"Bearer {token}"})
 
     def get(self, path, **params):
         return self.client.get(f"/api/v1{path}", params=params)
 
-    def post(self, path, payload, key=None, idempotent=True):
-        headers = {"Idempotency-Key": key or uuid4().hex} if idempotent else {}
+    def post(self, path, payload, key=None, idempotent=True, headers=None):
+        headers = dict(headers or {})
+        if idempotent:
+            headers["Idempotency-Key"] = key or uuid4().hex
         return self.client.post(f"/api/v1{path}", json=payload, headers=headers)
 
-    def patch(self, path, payload):
-        return self.client.patch(f"/api/v1{path}", json=payload)
+    def patch(self, path, payload, headers=None):
+        return self.client.patch(f"/api/v1{path}", json=payload, headers=headers)
 
     def create(self, path, payload) -> dict:
         response = self.post(path, payload)
@@ -28,8 +32,35 @@ class Api:
 
 
 @pytest.fixture
-def api():
-    return Api()
+def as_user(idp):
+    """An API client for a subject with the given roles."""
+    return lambda subject, *roles: Api(idp.token(subject, *roles))
+
+
+@pytest.fixture
+def admin(as_user):
+    """Makes one client per call, for tests that use threads."""
+    return lambda: as_user("test-admin", "cmdb-admin")
+
+
+@pytest.fixture
+def api(admin):
+    return admin()
+
+
+@pytest.fixture
+def logs():
+    records = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            records.append(json.loads(record.getMessage()))
+
+    handler = Collect()
+    logger = logging.getLogger("cmdb")
+    logger.addHandler(handler)
+    yield records
+    logger.removeHandler(handler)
 
 
 @pytest.fixture
