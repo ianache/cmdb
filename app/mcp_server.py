@@ -1,10 +1,13 @@
 """MCP tools. Same services and write path as the REST API."""
 import functools
 import time
+from typing import Annotated
 from uuid import UUID
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.middleware import Middleware
+from pydantic import Field
 
 from app.db.session import SessionLocal
 from app.db.tx import idempotent_write
@@ -22,27 +25,48 @@ from app.services.impact_service import analyze_ci_impact
 
 mcp = FastMCP("cmdb-traceability", mask_error_details=True)
 
+IdempotencyKey = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+def _error_code(exc: BaseException) -> str:
+    link: BaseException | None = exc
+    while link is not None:
+        if isinstance(link, DomainError):
+            return link.code
+        if type(link).__name__ == "ValidationError":
+            return "INVALID_ARGUMENT"
+        link = link.__cause__ or link.__context__
+    # A ToolError with nothing behind it is one of our own argument checks.
+    return "INVALID_ARGUMENT" if isinstance(exc, ToolError) else "INTERNAL_ERROR"
+
+
+class CallLog(Middleware):
+    """Logs every call, including those rejected before the tool runs."""
+
+    async def on_call_tool(self, context, call_next):
+        request_id, started, error_code = new_request_id(), time.perf_counter(), None
+        try:
+            return await call_next(context)
+        except Exception as exc:
+            error_code = _error_code(exc)
+            raise
+        finally:
+            log_call(request_id=request_id, started=started, error_code=error_code, tool=context.message.name)
+
+
+mcp.add_middleware(CallLog())
+
 
 def tool(function):
-    """Register a tool that logs each call and reports domain errors with their code."""
+    """Register a tool that reports domain errors with their code."""
 
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
-        request_id, started, error_code = new_request_id(), time.perf_counter(), None
         try:
             return function(*args, **kwargs)
         except DomainError as exc:
-            error_code = exc.code
             retry = " (retryable=true)" if exc.retryable else ""
             raise ToolError(f"{exc.code}: {exc}{retry}") from exc
-        except ToolError:
-            error_code = "INVALID_ARGUMENT"
-            raise
-        except Exception:
-            error_code = "INTERNAL_ERROR"
-            raise
-        finally:
-            log_call(request_id=request_id, started=started, error_code=error_code, tool=function.__name__)
 
     return mcp.tool()(wrapper)
 
@@ -52,7 +76,7 @@ def _write(operation, name: str, arguments: dict, key: str | None = None) -> dic
 
 
 @tool
-def tool_create_rel_atomic(payload: CreateRelRequest, idempotency_key: str | None = None) -> dict:
+def tool_create_rel_atomic(payload: CreateRelRequest, idempotency_key: IdempotencyKey) -> dict:
     """Create a relation between two CIs, with both roles, in one transaction."""
     return _write(
         lambda s: rel_service.create_rel(s, payload),
@@ -61,7 +85,7 @@ def tool_create_rel_atomic(payload: CreateRelRequest, idempotency_key: str | Non
 
 
 @tool
-def tool_supersede_rel(rel_guid: UUID, payload: SupersedeRelRequest, idempotency_key: str | None = None) -> dict:
+def tool_supersede_rel(rel_guid: UUID, payload: SupersedeRelRequest, idempotency_key: IdempotencyKey) -> dict:
     """Close an open relation and create its successor in one transaction."""
     return _write(
         lambda s: rel_service.supersede_rel(s, str(rel_guid), payload),

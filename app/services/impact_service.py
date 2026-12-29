@@ -33,13 +33,12 @@ _WALK = """
               FROM functionality f
               JOIN impacted_cis ic ON ic.ci_id = f.anchor_ci_id
             ),
-            func_dag (functionality_id, depth) AS (
-              SELECT functionality_id, 0 FROM directly_anchored_funcs
+            func_dag (functionality_id) AS (
+              SELECT functionality_id FROM directly_anchored_funcs
               UNION
-              SELECT fe.parent_functionality_id, d.depth + 1
+              SELECT fe.parent_functionality_id
               FROM func_dag d
               JOIN functionality_edge fe ON fe.child_functionality_id = d.functionality_id
-              WHERE d.depth < :max_dag_depth
             ),
             impacted_funcs AS (
               SELECT DISTINCT functionality_id FROM func_dag
@@ -61,14 +60,12 @@ def analyze_ci_impact(
     ci_id: int,
     as_of: datetime | None = None,
     max_depth: int = 5,
-    max_dag_depth: int = 50,
 ) -> dict:
     require_row(session, "ci", ci_id)
     params = {
         "root_ci_id": ci_id,
         "as_of": to_utc_naive(as_of) if as_of else utc_now(),
         "max_depth": max_depth,
-        "max_dag_depth": max_dag_depth,
     }
     ci_ids = session.execute(text(_WALK + "SELECT ci_id FROM impacted_cis ORDER BY ci_id"), params).scalars().all()
     functionalities = session.execute(

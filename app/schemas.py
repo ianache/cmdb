@@ -9,7 +9,10 @@ def to_utc_naive(value: datetime) -> datetime:
     """The database stores UTC without offset; inputs without offset are taken as UTC."""
     if value.tzinfo is None:
         return value
-    return value.astimezone(UTC).replace(tzinfo=None)
+    try:
+        return value.astimezone(UTC).replace(tzinfo=None)
+    except OverflowError as exc:
+        raise ValueError("datetime is out of range") from exc
 
 
 def utc_now() -> datetime:
@@ -19,6 +22,7 @@ def utc_now() -> datetime:
 UtcDateTime = Annotated[datetime, AfterValidator(to_utc_naive)]
 Id = Annotated[int, Field(gt=0)]
 Code = Annotated[str, Field(min_length=1, max_length=64)]
+LongText = Annotated[str, Field(max_length=16000)]  # fits a TEXT column even with 4-byte characters
 
 
 class Strict(BaseModel):
@@ -54,16 +58,16 @@ class RelTypeInput(Strict):
     code: Code
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(max_length=500)
-    roles: list[RelRoleTypeInput]  # arity is a domain rule, checked in the service
+    roles: list[RelRoleTypeInput] = Field(default_factory=list)  # arity is a domain rule, checked in the service
 
 
-class RelRoleInput(BaseModel):
+class RelRoleInput(Strict):
     role_slot: int
     rel_role_type_id: Id
     ci_id: Id
 
 
-class CreateRelRequest(BaseModel):
+class CreateRelRequest(Strict):
     guid: UUID
     rel_type_id: Id
     from_date: UtcDateTime
@@ -75,7 +79,7 @@ class CloseRelRequest(Strict):
     thru_date: UtcDateTime
 
 
-class SupersedeRelRequest(BaseModel):
+class SupersedeRelRequest(Strict):
     effective_date: UtcDateTime
     new_guid: UUID
     new_roles: list[RelRoleInput]
@@ -84,7 +88,7 @@ class SupersedeRelRequest(BaseModel):
 class FunctionalityInput(Strict):
     code: Code
     name: str = Field(min_length=1, max_length=200)
-    description: str | None = None
+    description: LongText | None = None
     anchor_ci_id: Id
 
 
@@ -99,7 +103,7 @@ class EpicInput(Strict):
 
 class AcInput(Strict):
     code: Code
-    description: str = Field(min_length=1)
+    description: LongText = Field(min_length=1)
 
 
 class UserStoryInput(Strict):
@@ -110,7 +114,7 @@ class UserStoryInput(Strict):
     acceptance_criteria: list[AcInput] = Field(default_factory=list)
 
 
-class RegisterTestCaseRequest(BaseModel):
+class RegisterTestCaseRequest(Strict):
     code: Code
     title: str = Field(min_length=1, max_length=255)
     functionality_id: Id

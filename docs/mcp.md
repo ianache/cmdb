@@ -77,8 +77,8 @@ Las seis usan las mismas reglas que la API REST. Los errores de dominio llegan c
 | Tool | Qué hace | Argumentos |
 |---|---|---|
 | `tool_analyze_change_impact` | CIs, funcionalidades, historias, criterios y casos de prueba afectados por un CI. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (0 a 20; 5) |
-| `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`); `idempotency_key` opcional |
-| `tool_supersede_rel` | Cierra una relación abierta y crea su sucesora. | `rel_guid`, `payload`: `effective_date`, `new_guid`, `new_roles`; `idempotency_key` opcional |
+| `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`); `idempotency_key` (8 a 128 caracteres) |
+| `tool_supersede_rel` | Cierra una relación abierta y crea su sucesora. | `rel_guid`, `payload`: `effective_date`, `new_guid`, `new_roles`; `idempotency_key` (8 a 128 caracteres) |
 | `tool_link_functionality_edge` | Añade una subfuncionalidad. Rechaza ciclos. | `parent_id`, `child_id` |
 | `tool_create_user_story` | Crea una historia con sus criterios. | `payload`: `external_key`, `title`, `functionality_id`; opcionales `epic_id`, `acceptance_criteria` |
 | `tool_register_test_case` | Registra un caso de prueba. | `payload`: `code`, `title`, `functionality_id`; opcionales `ac_ids`, `steps_ref` |

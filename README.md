@@ -6,7 +6,7 @@ Servicio backend en **FastAPI**, **FastMCP** y **MySQL 8.0** que materializa el 
 
 ```bash
 docker compose up -d --wait   # el primer arranque aplica db/migrations automáticamente
-mysql -h 127.0.0.1 -uroot -proot_dev_password cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
+mysql -h 127.0.0.1 -uroot -proot_dev_password --default-character-set=utf8mb4 cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
 uv sync
 export DATABASE_URL="mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability"
 uv run uvicorn app.main:app --reload --port 8000

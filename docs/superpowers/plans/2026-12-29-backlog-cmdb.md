@@ -40,17 +40,17 @@
 
 **Interfaces:** Produces `analyze_ci_impact(session, ci_id: int, as_of: datetime | None = None, max_depth: int = 5) -> dict` with `root_ci_id`, `impacted_ci_ids`, `impacts[]` (`functionality_id`, counts, `user_story_ids`, `acceptance_criteria_ids`, `test_case_ids`).
 
-- [ ] Failing tests: relations outside `as_of` ignored; diamond listed once; ids and counts exact; `max_depth=0` keeps only the root; unknown CI is 404; bad `as_of` is 422.
-- [ ] Run `uv run pytest tests/integration/test_impact.py` and see them fail; implement; see them pass; commit.
+- [x] Failing tests: relations outside `as_of` ignored; diamond listed once; ids and counts exact; `max_depth=0` keeps only the root; unknown CI is 404; bad `as_of` is 422.
+- [x] Run `uv run pytest tests/integration/test_impact.py` and see them fail; implement; see them pass; commit.
 
 ### Task 4: MCP tools in parity with REST (US-17)
 
 **Files:** Modify `app/mcp_server.py`, `docs/mcp.md`; Test `tests/unit/test_mcp_server.py`, `tests/integration/test_mcp_tools.py`.
 
-**Interfaces:** `tool_create_rel_atomic(payload, idempotency_key=None)`, `tool_supersede_rel(rel_guid, payload, idempotency_key=None)`, `tool_link_functionality_edge(parent_id, child_id)`, `tool_create_user_story(payload)`, `tool_register_test_case(payload)`, `tool_analyze_change_impact(ci_id, as_of=None, max_depth=5)`. Domain errors raise `ToolError("CODE: message")`.
+**Interfaces:** `tool_create_rel_atomic(payload, idempotency_key)`, `tool_supersede_rel(rel_guid, payload, idempotency_key)`, `tool_link_functionality_edge(parent_id, child_id)`, `tool_create_user_story(payload)`, `tool_register_test_case(payload)`, `tool_analyze_change_impact(ci_id, as_of=None, max_depth=5)`. Domain errors raise `ToolError("CODE: message")`.
 
-- [ ] Failing tests: six tools listed; impact equals REST; a domain error carries its code; supersede works and replays.
-- [ ] Implement; pass; commit.
+- [x] Failing tests: six tools listed; impact equals REST; a domain error carries its code; supersede works and replays.
+- [x] Implement; pass; commit.
 
 ### Task 5: Structured logs and `request_id` (US-18)
 
@@ -58,13 +58,15 @@
 
 **Interfaces:** `log_call(request_id: str, name: str, started: float, error_code: str | None)`; JSON lines on stderr with `request_id`, `endpoint` or `tool`, `duration_ms`, `error_code`.
 
-- [ ] Failing tests: `X-Request-ID` returned (and echoed when sent); log line has the fields for success and domain error; MCP call logs `tool`.
-- [ ] Implement; pass; commit.
+- [x] Failing tests: `X-Request-ID` returned (and echoed when sent); log line has the fields for success and domain error; MCP call logs `tool`.
+- [x] Implement; pass; commit.
 
 ### Task 6: Seed, CI and docs (US-01, US-02)
 
 **Files:** Modify `db/seed/V2__seed_catalogs_and_examples.sql`, `.github/workflows/ci.yml`, `README.md`, `docs/mcp.md`, `docs/c4/workspace.dsl`.
 
-- [ ] Seed *Portal Web / Microservice Kilometraje* idempotently (AC-01.3); CI applies it twice.
-- [ ] Update guide, README and C4; run the whole suite on a fresh database.
-- [ ] Whole-branch review by a fresh reviewer; fix Critical and Important findings.
+- [x] Seed *Portal Web / Microservice Kilometraje* idempotently (AC-01.3); CI applies it twice.
+- [x] Update guide, README and C4; run the whole suite on a fresh database.
+- [x] Whole-branch review by a fresh reviewer; fix Critical and Important findings.
+
+Deferred from the review, to decide with the product owner: two zero-length relations (`from_date == thru_date`) do not conflict; a test case may trace a criterion of another functionality; a relation created with a future `thru_date` cannot be shortened.

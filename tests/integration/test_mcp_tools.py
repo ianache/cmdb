@@ -36,7 +36,7 @@ def test_domain_errors_carry_their_code(api, catalog):
 
 def test_rel_is_created_and_superseded_once(api, catalog):
     payload = rel_payload(catalog)
-    created = call("tool_create_rel_atomic", {"payload": payload})
+    created = call("tool_create_rel_atomic", {"payload": payload, "idempotency_key": uuid4().hex})
     args = {"rel_guid": created["guid"], "payload": supersede_payload(catalog), "idempotency_key": uuid4().hex}
     first = call("tool_supersede_rel", args)
     assert call("tool_supersede_rel", args) == first

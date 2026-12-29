@@ -1,4 +1,5 @@
 from fastapi import Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.domain.exceptions import DomainError
@@ -14,3 +15,17 @@ def error_detail(exc: DomainError) -> dict:
 async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
     request.state.error_code = exc.code
     return JSONResponse(status_code=exc.http_status, content={"detail": error_detail(exc)})
+
+
+def _printable(value) -> str:
+    return str(value).encode("utf-8", "replace").decode("utf-8")
+
+
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Like FastAPI's 422, but without echoing the input, which may not be encodable."""
+    request.state.error_code = "INVALID_ARGUMENT"
+    detail = [
+        {"loc": [_printable(part) for part in e["loc"]], "msg": _printable(e["msg"]), "type": e["type"]}
+        for e in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detail})

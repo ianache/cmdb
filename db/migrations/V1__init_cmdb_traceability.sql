@@ -164,7 +164,7 @@ CREATE TABLE test_case_ac_trace (
 ) ENGINE=InnoDB;
 
 CREATE TABLE idempotency_key (
-  idempotency_key VARCHAR(128) NOT NULL,
+  idempotency_key VARCHAR(128) COLLATE utf8mb4_0900_bin NOT NULL,
   endpoint VARCHAR(128) NOT NULL,
   request_hash CHAR(64) NOT NULL,
   response_json JSON NOT NULL,
