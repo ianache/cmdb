@@ -8,6 +8,7 @@ CREATE TABLE ci_type (
   code VARCHAR(64) NOT NULL,
   name VARCHAR(120) NOT NULL,
   description VARCHAR(500) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT uq_ci_type_code UNIQUE (code)
 ) ENGINE=InnoDB;

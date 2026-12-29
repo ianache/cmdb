@@ -2,7 +2,7 @@ from fastmcp import FastMCP
 from app.db.session import SessionLocal
 from app.schemas import CreateRelRequest, RegisterTestCaseRequest
 from app.services.impact_service import analyze_ci_impact
-from app.services.rel_service import create_rel_atomic
+from app.services.rel_service import create_rel
 from app.services.trace_service import register_test_case
 
 mcp = FastMCP("cmdb-traceability")
@@ -11,7 +11,7 @@ mcp = FastMCP("cmdb-traceability")
 @mcp.tool()
 def tool_create_rel_atomic(payload: CreateRelRequest) -> dict:
     with SessionLocal() as session, session.begin():
-        return create_rel_atomic(session, payload)
+        return create_rel(session, payload)
 
 
 @mcp.tool()
