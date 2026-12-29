@@ -4,7 +4,12 @@ from fastapi import APIRouter
 
 from app.api.deps import Db, OptionalKey, RequiredKey
 from app.db.tx import idempotent_write
-from app.schemas import CloseRelRequest, CreateRelRequest, SupersedeRelRequest, UtcDateTime
+from app.schemas import (
+    CloseRelRequest,
+    CreateRelRequest,
+    SupersedeRelRequest,
+    UtcDateTime,
+)
 from app.services import rel_service
 
 router = APIRouter(prefix="/api/v1", tags=["rels"])

@@ -12,7 +12,13 @@ from app.domain.exceptions import (
     NotFoundError,
     TemporalOverlapError,
 )
-from app.schemas import CloseRelRequest, CreateRelRequest, RelRoleInput, SupersedeRelRequest, utc_now
+from app.schemas import (
+    CloseRelRequest,
+    CreateRelRequest,
+    RelRoleInput,
+    SupersedeRelRequest,
+    utc_now,
+)
 from app.services.common import insert, require_row
 
 

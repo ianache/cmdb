@@ -7,7 +7,7 @@ El servidor `app/mcp_server.py` funciona por **stdio**: el agente lo arranca com
 Necesitas [uv](https://docs.astral.sh/uv/) y Docker. Desde la raíz del repositorio:
 
 ```bash
-docker compose up -d --wait   # MySQL 8.0 con el esquema aplicado
+docker compose up -d --wait   # MySQL 8.0 con el esquema aplicado (si tienes una base anterior: docker compose down -v)
 docker exec -i cmdb-mysql8 mysql --default-character-set=utf8mb4 -uroot -proot_dev_password cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
 uv sync                       # instala dependencias antes de que lo arranque el agente
 ```
@@ -72,45 +72,31 @@ Comprueba con `codex mcp list` o con `/mcp` dentro de Codex.
 
 ## 4. Herramientas
 
+Las seis usan las mismas reglas que la API REST. Los errores de dominio llegan como `CODIGO: mensaje` (por ejemplo `DOMAIN_TEMPORAL_OVERLAP: ...`).
+
 | Tool | Qué hace | Argumentos |
 |---|---|---|
-| `tool_analyze_change_impact` | Funcionalidades afectadas por un CI, con conteo de historias, criterios y casos de prueba. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (5) |
-| `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`) |
+| `tool_analyze_change_impact` | CIs, funcionalidades, historias, criterios y casos de prueba afectados por un CI. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (0 a 20; 5) |
+| `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`); `idempotency_key` opcional |
+| `tool_supersede_rel` | Cierra una relación abierta y crea su sucesora. | `rel_guid`, `payload`: `effective_date`, `new_guid`, `new_roles`; `idempotency_key` opcional |
+| `tool_link_functionality_edge` | Añade una subfuncionalidad. Rechaza ciclos. | `parent_id`, `child_id` |
+| `tool_create_user_story` | Crea una historia con sus criterios. | `payload`: `external_key`, `title`, `functionality_id`; opcionales `epic_id`, `acceptance_criteria` |
 | `tool_register_test_case` | Registra un caso de prueba. | `payload`: `code`, `title`, `functionality_id`; opcionales `ac_ids`, `steps_ref` |
 
 ### Datos de ejemplo
 
-La semilla trae tipos de CI y de relación, pero ningún CI. Para probar las tools, carga estos datos una vez:
-
-```bash
-docker exec -i cmdb-mysql8 mysql --default-character-set=utf8mb4 -uroot -proot_dev_password cmdb_traceability <<'SQL'
-INSERT INTO ci (ci_type_id, external_key, name) VALUES
- ((SELECT id FROM ci_type WHERE code='WEB_PORTAL'), 'portal-clientes', 'Portal de clientes'),
- ((SELECT id FROM ci_type WHERE code='MICROSERVICE'), 'svc-pagos', 'Servicio de pagos');
-INSERT INTO rel_role_type (rel_type_id, allowed_ci_type_id, role_slot, name, description)
- SELECT r.id, t.id, 1, 'whole', 'Todo' FROM rel_type r, ci_type t WHERE r.code='COMPOSITION' AND t.code='WEB_PORTAL';
-INSERT INTO rel_role_type (rel_type_id, allowed_ci_type_id, role_slot, name, description)
- SELECT r.id, t.id, 2, 'part', 'Parte' FROM rel_type r, ci_type t WHERE r.code='COMPOSITION' AND t.code='MICROSERVICE';
-INSERT INTO functionality (code, name, anchor_ci_id)
- SELECT 'F-PAGOS', 'Pagar en línea', id FROM ci WHERE external_key='portal-clientes';
-SQL
-```
-
-En una base recién creada, los identificadores quedan así: CIs 1 (portal) y 2 (servicio), tipo de relación 1 (`COMPOSITION`), tipos de rol 1 y 2, funcionalidad 1.
+La semilla del paso 1 crea el ejemplo *Portal Web / Microservice Kilometraje*. En una base recién creada quedan así: CI 1 (portal) y CI 2 (microservicio), relación de composición entre ambos, tipo de relación 2 (`HIERARCHY`) con tipos de rol 3 y 4, y la funcionalidad 1.
 
 Peticiones de ejemplo para el agente:
 
-- «Analiza el impacto de cambiar el CI 1.»
-- «Crea una relación de tipo 1 desde hoy: el CI 1 en el slot 1 con rol 1 y el CI 2 en el slot 2 con rol 2.»
-- «Registra el caso de prueba TC-PAGOS-01, "Pago aprobado", en la funcionalidad 1.»
+- «Analiza el impacto de cambiar el CI 2.»
+- «Crea una relación de tipo 2 desde hoy: el CI 1 en el slot 1 con rol 3 y el CI 2 en el slot 2 con rol 4.»
+- «Registra el caso de prueba TC-KM-01, "Cálculo de kilometraje", en la funcionalidad 1.»
 
 ## 5. Limitaciones actuales
 
-- **No hay tools de consulta de catálogos:** el agente no puede buscar CIs ni tipos; dale los identificadores.
+- **No hay tools de consulta de catálogos:** el agente no puede buscar CIs ni tipos; dale los identificadores o consúltalos por REST.
 - **Sin autenticación:** quien use el servidor escribe directamente en la base de datos. No lo apuntes a datos reales.
-- **Sin idempotencia:** repetir `tool_create_rel_atomic` con otro `guid` crea otra relación, y tampoco se rechazan vigencias solapadas.
-- **Errores sin código de dominio:** los fallos llegan como texto y pueden incluir la sentencia SQL.
-- **Faltan tools del PRD:** `tool_supersede_rel`, `tool_link_functionality_edge` y `tool_create_user_story`.
 
 ## Problemas frecuentes
 
@@ -118,4 +104,4 @@ Peticiones de ejemplo para el agente:
 |---|---|
 | El servidor no conecta | Ruta incorrecta en `--directory`, o `uv` no está en el `PATH` del agente. Prueba el mismo comando en una terminal: debe quedarse esperando. |
 | `Can't connect to MySQL server` | El contenedor no está arriba: `docker compose up -d --wait`. |
-| `foreign key constraint fails` | Algún identificador no existe. |
+| `DOMAIN_NOT_FOUND` | Algún identificador no existe. |

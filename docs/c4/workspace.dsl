@@ -7,16 +7,22 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
         agent = softwareSystem "Agente de IA" "Cliente MCP que consulta y registra información." "Externo"
 
         cmdb = softwareSystem "CMDB y Trazabilidad" "Gestiona CIs, relaciones con vigencia, funcionalidades y su impacto." {
-            api = container "API REST" "Expone /api/v1: crear y reemplazar relaciones, y consultar impacto." "Python, FastAPI" {
-                router = component "Router v1" "Valida la entrada, aplica idempotencia y traduce errores de dominio a HTTP." "app/api/v1/rels.py"
-                rel = component "Servicio de relaciones" "Crea y reemplaza relaciones; valida tipos de CI y vigencia." "app/services/rel_service.py"
-                impact = component "Servicio de impacto" "Recorre relaciones vigentes y el DAG de funcionalidades." "app/services/impact_service.py"
+            api = container "API REST" "Expone /api/v1: catálogos, relaciones, funcionalidades, trazabilidad e impacto." "Python, FastAPI" {
+                router = component "Routers v1" "Validan la entrada, registran la petición y traducen errores de dominio a HTTP." "app/api/"
+                write = component "Ruta de escritura" "Una transacción, reintentos por bloqueo e idempotencia." "app/db/tx.py"
+                catalog = component "Catálogos y CIs" "Tipos de CI, CIs y tipos de relación." "app/services/catalog_service.py"
+                rel = component "Relaciones" "Crea, cierra y reemplaza relaciones; valida tipos y vigencia." "app/services/rel_service.py"
+                func = component "Funcionalidades" "Anclaje a CIs y DAG sin ciclos." "app/services/functionality_service.py"
+                trace = component "Trazabilidad" "Épicas, historias, criterios y casos de prueba." "app/services/trace_service.py"
+                impact = component "Impacto" "Recorre relaciones vigentes y el DAG." "app/services/impact_service.py"
             }
             mcp = container "Servidor MCP" "Expone tools para agentes de IA." "Python, FastMCP" {
-                tools = component "Tools MCP" "Crear relación, registrar caso de prueba y analizar impacto." "app/mcp_server.py"
-                rel = component "Servicio de relaciones" "Crea relaciones; mismo módulo que usa la API." "app/services/rel_service.py"
-                trace = component "Servicio de trazabilidad" "Registra casos de prueba y su traza a criterios de aceptación." "app/services/trace_service.py"
-                impact = component "Servicio de impacto" "Recorre relaciones vigentes; mismo módulo que usa la API." "app/services/impact_service.py"
+                tools = component "Tools MCP" "Seis tools con las mismas reglas que la API." "app/mcp_server.py"
+                write = component "Ruta de escritura" "Mismo módulo que usa la API." "app/db/tx.py"
+                rel = component "Relaciones" "Mismo módulo que usa la API." "app/services/rel_service.py"
+                func = component "Funcionalidades" "Mismo módulo que usa la API." "app/services/functionality_service.py"
+                trace = component "Trazabilidad" "Mismo módulo que usa la API." "app/services/trace_service.py"
+                impact = component "Impacto" "Mismo módulo que usa la API." "app/services/impact_service.py"
             }
             db = container "Base de datos" "CIs, relaciones, funcionalidades, trazabilidad ágil y claves de idempotencia." "MySQL 8.0" "Base de datos"
         }
@@ -27,17 +33,27 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
         cmdb.api -> cmdb.db "Lee y escribe" "SQL"
         cmdb.mcp -> cmdb.db "Lee y escribe" "SQL"
 
-        cmdb.api.router -> cmdb.api.rel "Crea y reemplaza relaciones"
-        cmdb.api.router -> cmdb.api.impact "Consulta impacto"
-        cmdb.api.router -> cmdb.db "Lee y guarda claves de idempotencia" "SQL"
+        cmdb.api.router -> cmdb.api.write "Usa"
+        cmdb.api.router -> cmdb.api.catalog "Usa"
+        cmdb.api.router -> cmdb.api.rel "Usa"
+        cmdb.api.router -> cmdb.api.func "Usa"
+        cmdb.api.router -> cmdb.api.trace "Usa"
+        cmdb.api.router -> cmdb.api.impact "Usa"
+        cmdb.mcp.tools -> cmdb.mcp.write "Usa"
+        cmdb.mcp.tools -> cmdb.mcp.rel "Usa"
+        cmdb.mcp.tools -> cmdb.mcp.func "Usa"
+        cmdb.mcp.tools -> cmdb.mcp.trace "Usa"
+        cmdb.mcp.tools -> cmdb.mcp.impact "Usa"
+        cmdb.api.write -> cmdb.db "Lee y escribe" "SQL"
+        cmdb.api.catalog -> cmdb.db "Lee y escribe" "SQL"
         cmdb.api.rel -> cmdb.db "Lee y escribe" "SQL"
+        cmdb.api.func -> cmdb.db "Lee y escribe" "SQL"
+        cmdb.api.trace -> cmdb.db "Lee y escribe" "SQL"
         cmdb.api.impact -> cmdb.db "Lee" "SQL"
-
-        cmdb.mcp.tools -> cmdb.mcp.rel "Crea relaciones"
-        cmdb.mcp.tools -> cmdb.mcp.trace "Registra casos de prueba"
-        cmdb.mcp.tools -> cmdb.mcp.impact "Consulta impacto"
+        cmdb.mcp.write -> cmdb.db "Lee y escribe" "SQL"
         cmdb.mcp.rel -> cmdb.db "Lee y escribe" "SQL"
-        cmdb.mcp.trace -> cmdb.db "Escribe" "SQL"
+        cmdb.mcp.func -> cmdb.db "Lee y escribe" "SQL"
+        cmdb.mcp.trace -> cmdb.db "Lee y escribe" "SQL"
         cmdb.mcp.impact -> cmdb.db "Lee" "SQL"
     }
 

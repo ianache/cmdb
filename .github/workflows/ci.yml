@@ -34,6 +34,11 @@ jobs:
       - name: Apply schema
         run: |
           mysql -h 127.0.0.1 -uroot -proot_dev_password cmdb_traceability < db/migrations/V1__init_cmdb_traceability.sql
+      - name: Apply seed twice (must be idempotent)
+        run: |
+          for i in 1 2; do
+            mysql -h 127.0.0.1 -uroot -proot_dev_password --default-character-set=utf8mb4 cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
+          done
       - name: Run pytest
         env:
           DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability

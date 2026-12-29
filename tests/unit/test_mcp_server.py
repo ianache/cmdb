@@ -17,5 +17,8 @@ def test_stdio_server_exposes_documented_tools():
 
     names = asyncio.run(list_tools())
     guide = (ROOT / "docs" / "mcp.md").read_text(encoding="utf-8")
-    assert names == {"tool_analyze_change_impact", "tool_create_rel_atomic", "tool_register_test_case"}
+    assert names == {
+        "tool_analyze_change_impact", "tool_create_rel_atomic", "tool_create_user_story",
+        "tool_link_functionality_edge", "tool_register_test_case", "tool_supersede_rel",
+    }
     assert all(f"| `{name}` |" in guide for name in names)

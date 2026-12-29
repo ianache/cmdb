@@ -9,7 +9,11 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
-from app.domain.exceptions import ConcurrencyDeadlockError, DuplicateKeyError, IdempotencyKeyReusedError
+from app.domain.exceptions import (
+    ConcurrencyDeadlockError,
+    DuplicateKeyError,
+    IdempotencyKeyReusedError,
+)
 
 LOCK_ERRNOS = {1205, 1213}  # lock wait timeout, deadlock
 DUPLICATE_ERRNO = 1062

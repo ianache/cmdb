@@ -6,7 +6,11 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.api.errors import error_detail
 from app.db import tx
-from app.domain.exceptions import ConcurrencyDeadlockError, DuplicateKeyError, TemporalOverlapError
+from app.domain.exceptions import (
+    ConcurrencyDeadlockError,
+    DuplicateKeyError,
+    TemporalOverlapError,
+)
 
 
 def mysql_error(errno, kind=OperationalError):
