@@ -24,13 +24,14 @@ from app.domain.context import ROLES, Permission, Principal, WriteContext
 from app.domain.exceptions import DomainError, ForbiddenError
 from app.observability import log_call, new_request_id
 from app.schemas import (
+    CiFilters,
     CreateRelRequest,
     RegisterTestCaseRequest,
     SupersedeRelRequest,
     UserStoryInput,
     UtcDateTime,
 )
-from app.services import functionality_service, rel_service, trace_service
+from app.services import ci_service, functionality_service, rel_service, trace_service
 from app.services.impact_service import analyze_ci_impact
 
 mcp = FastMCP("cmdb-traceability", mask_error_details=True)
@@ -157,6 +158,13 @@ def tool_create_user_story(payload: UserStoryInput, reason: Reason = None) -> di
 def tool_register_test_case(payload: RegisterTestCaseRequest, reason: Reason = None) -> dict:
     """Register a test case of a functionality, optionally traced to acceptance criteria."""
     return _write(lambda s: trace_service.register_test_case(s, payload), "tool_register_test_case", {}, reason)
+
+
+@tool("read")
+def tool_search_cis(filters: CiFilters | None = None) -> dict:
+    """Find CIs and their ids, by text, type, stage, attributes or who answers for them."""
+    with ReadSession() as session:
+        return ci_service.search_cis(session, filters or CiFilters())
 
 
 @tool("read")

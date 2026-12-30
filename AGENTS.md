@@ -4,6 +4,7 @@
 - **Modelo canónico de relaciones:** `rel` + `rel_role` (slots `{1, 2}`) + `rel_role_type` + `rel_type`. Prohibido crear atajos directos `ci <-> rel_type`.
 - **Catálogo extensible:** `Composition` y `Hierarchy` son ejemplos de `rel_type`, no tipos cerrados ni entidades separadas.
 - **Integridad de roles:** En toda transacción de escritura, `ci.ci_type_id` debe coincidir con `rel_role_type.allowed_ci_type_id`.
+- **Ciclo de vida del CI:** `ci.status` solo cambia por `ci_service.TRANSITIONS`; `ACTIVE` exige un `OWNER` vigente en `ci_responsibility` y no lo pierde. Toda escritura sobre responsables bloquea antes la fila del CI.
 - **Vigencia temporal:** `rel.guid` único; `from_date` obligatorio; `thru_date` nullable (`from_date <= thru_date`); `supersede_rel` debe bloquear con `FOR UPDATE` y operar en una sola TX.
 - **Anclaje y DAG funcional:** `functionality.anchor_ci_id` representa el `belongs_to` de mayor composición; `functionality_edge` es un DAG reutilizable (sin ciclos).
 - **Trazabilidad ágil/QA:** `user_story` -> exactamente 1 `functionality`; `acceptance_criteria` -> 1 `user_story`; `test_case` -> propiedad principal en `functionality` con trazabilidad opcional `N:M` a `acceptance_criteria`.

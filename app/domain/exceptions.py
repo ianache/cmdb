@@ -27,6 +27,31 @@ class TemporalOverlapError(DomainError):
     http_status = 409
 
 
+class InvalidTransitionError(DomainError):
+    code = "DOMAIN_INVALID_TRANSITION"
+    http_status = 409
+
+
+class OwnerRequiredError(DomainError):
+    code = "DOMAIN_OWNER_REQUIRED"
+    http_status = 409
+
+
+class PartyInUseError(DomainError):
+    code = "DOMAIN_PARTY_IN_USE"
+    http_status = 409
+
+
+class PartyInactiveError(DomainError):
+    code = "DOMAIN_PARTY_INACTIVE"
+    http_status = 409
+
+
+class HistoryUnavailableError(DomainError):
+    code = "DOMAIN_HISTORY_UNAVAILABLE"
+    http_status = 409
+
+
 class DagCycleDetectedError(DomainError):
     code = "DOMAIN_DAG_CYCLE_DETECTED"
     http_status = 409

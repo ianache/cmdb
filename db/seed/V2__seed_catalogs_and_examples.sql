@@ -28,10 +28,15 @@ JOIN ci_type c ON c.code = d.ci_code
 ORDER BY r.id, d.slot;
 
 -- Ejemplo: el Portal Web se compone del microservicio de Kilometraje.
-INSERT IGNORE INTO ci (ci_type_id, external_key, name)
-  SELECT id, 'portal-web', 'Portal Web' FROM ci_type WHERE code = 'WEB_PORTAL';
-INSERT IGNORE INTO ci (ci_type_id, external_key, name)
-  SELECT id, 'ms-kilometraje', 'Microservice Kilometraje' FROM ci_type WHERE code = 'MICROSERVICE';
+INSERT IGNORE INTO ci (ci_type_id, external_key, name, status)
+  SELECT id, 'portal-web', 'Portal Web', 'ACTIVE' FROM ci_type WHERE code = 'WEB_PORTAL';
+INSERT IGNORE INTO ci (ci_type_id, external_key, name, status)
+  SELECT id, 'ms-kilometraje', 'Microservice Kilometraje', 'ACTIVE' FROM ci_type WHERE code = 'MICROSERVICE';
+
+INSERT IGNORE INTO party (kind, external_key, name) VALUES ('TEAM', 'equipo-portal', 'Equipo Portal');
+INSERT IGNORE INTO ci_responsibility (ci_id, role, party_id, from_date)
+  SELECT c.id, 'OWNER', p.id, '2026-01-01' FROM ci c JOIN party p ON p.external_key = 'equipo-portal'
+  WHERE c.external_key IN ('portal-web', 'ms-kilometraje');
 
 INSERT IGNORE INTO rel (guid, rel_type_id, from_date)
   SELECT '00000000-0000-4000-8000-000000000001', id, '2026-01-01' FROM rel_type WHERE code = 'COMPOSITION';

@@ -35,7 +35,8 @@ Todas las llamadas exigen un token OIDC y un rol, y cada escritura deja un event
 
 | Área | Endpoints |
 |---|---|
-| Catálogos y CIs | `POST/GET /ci-types`, `POST /cis`, `GET/PATCH /cis/{id}`, `POST/GET /rel-types` |
+| Catálogos | `POST/GET /ci-types`, `POST/GET /rel-types`, `POST/GET /parties`, `PATCH /parties/{id}` |
+| CIs | `POST/GET /cis`, `GET/PATCH /cis/{id}`, `GET /cis/{id}/history`, `GET/POST /cis/{id}/responsibles`, `POST /cis/{id}/responsibles/{role}/close` |
 | Relaciones | `POST/GET /rels`, `POST /rels/{guid}/close`, `POST /rels/{guid}/supersede` |
 | Funcionalidades | `POST /functionalities`, `POST /functionalities/{id}/edges`, `GET /functionalities/{id}/ancestors`, `/descendants`, `/test-cases` |
 | Trazabilidad | `POST/GET /epics`, `POST /user-stories`, `GET /user-stories/{id}`, `POST /user-stories/{id}/acs`, `POST /test-cases` |
@@ -44,7 +45,9 @@ Todas las llamadas exigen un token OIDC y un rol, y cada escritura deja un event
 
 El contrato completo está en `/docs` con la API en marcha. `POST /rels` y `supersede` exigen `Idempotency-Key`; en el resto de escrituras es opcional. La cabecera opcional `X-Change-Reason` guarda el motivo de una escritura. Las fechas sin zona horaria se toman como UTC. Cada respuesta lleva `X-Request-ID` y cada llamada deja un log JSON.
 
-La vigencia es inclusiva al consultar: en el instante exacto de un reemplazo aparecen la relación anterior y la nueva.
+Las reglas de los CIs (atributos, responsables, etapas, búsqueda e historial) están en [docs/inventario.md](docs/inventario.md).
+
+La vigencia de las relaciones es inclusiva al consultar: en el instante exacto de un reemplazo aparecen la relación anterior y la nueva.
 
 El esquema está versionado con Alembic: ver [docs/database.md](docs/database.md).
 
@@ -65,7 +68,7 @@ El workflow `ci` ejecuta las tres en cada push y en cada pull request.
 ## Alcance
 
 - [Análisis de brechas](docs/alcance/analisis-brechas.md) frente a ITIL 4, CSDM, ISO 20000 e ISO 27001.
-- [Alcance de los MVP](docs/alcance/alcance-mvp.md). El MVP 1 está implementado.
+- [Alcance de los MVP](docs/alcance/alcance-mvp.md). Los MVP 1 y 2 están implementados.
 
 ## Diagramas C4
 

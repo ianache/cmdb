@@ -11,10 +11,10 @@ def test_ci_type_duplicate_code_is_409_and_list_is_sorted(api, tag):
     assert {f"A-{tag}", f"Z-{tag}"} <= set(codes)
 
 
-def test_ci_lifecycle(api, tag, catalog):
+def test_ci_identity(api, tag, catalog):
     ci_type = catalog["ci_types"][0]
     ci = api.create("/cis", {"ci_type_id": ci_type, "external_key": f"k-{tag}", "name": "old"})
-    assert api.get(f"/cis/{ci['id']}").json()["status"] == "ACTIVE"
+    assert api.get(f"/cis/{ci['id']}").json()["status"] == "PLANNED"
 
     updated = api.patch(f"/cis/{ci['id']}", {"name": "new", "status": "RETIRED"}).json()
     assert (updated["name"], updated["status"], updated["external_key"]) == ("new", "RETIRED", f"k-{tag}")
