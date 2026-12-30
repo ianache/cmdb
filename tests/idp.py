@@ -1,10 +1,4 @@
-"""A throwaway OpenID Connect issuer for development and tests. Never deploy it.
-
-    uv run python -m scripts.dev_idp
-
-prints a token per role and serves the signing keys until it is stopped.
-"""
-import argparse
+"""A throwaway OpenID Connect issuer for the tests that do not need Keycloak."""
 import json
 import threading
 import time
@@ -13,8 +7,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
-
-from app.domain.context import ROLES
 
 AUDIENCE = "cmdb-api"
 
@@ -57,21 +49,3 @@ class DevIdp:
             "iat": now, "exp": now + int(hours * 3600), "roles": list(roles),
         } | claims
         return jwt.encode(payload, self.key, algorithm="RS256", headers={"kid": self.kid})
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Development token issuer")
-    parser.add_argument("--port", type=int, default=9000)
-    idp = DevIdp(parser.parse_args().port).start()
-    print(f"OIDC_ISSUER={idp.issuer}\nOIDC_AUDIENCE={AUDIENCE}")
-    for role in ROLES:
-        print(f"\n# {role}, 8 hours\n{idp.token(role.replace('cmdb-', 'dev-'), role)}")
-    print("\nServing keys. The tokens stop working when this process ends (Ctrl+C).", flush=True)
-    try:
-        threading.Event().wait()
-    except KeyboardInterrupt:
-        pass
-
-
-if __name__ == "__main__":
-    main()

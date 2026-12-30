@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url
 
 from app.main import app
+from tests.fake_issuer import IDP
 
 # The application account can neither delete nor create databases; some tests must.
 OWNER = make_url(os.environ.get("MIGRATION_DATABASE_URL", "mysql+pymysql://unset@127.0.0.1:1/none"))
@@ -34,6 +35,11 @@ class Api:
         response = self.post(path, payload)
         assert response.status_code == 201, response.text
         return response.json()
+
+
+@pytest.fixture(scope="session")
+def idp():
+    return IDP
 
 
 @pytest.fixture

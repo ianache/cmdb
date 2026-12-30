@@ -52,3 +52,25 @@ jobs:
         run: uv run --locked python -m app.db.grants cmdb_app
       - name: Run pytest
         run: uv run --locked pytest -v tests/integration
+
+  compose:  # the local setup of README.md, with a real Keycloak
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Start MySQL and Keycloak
+        run: |
+          python3 scripts/dev_env.py
+          docker compose up -d --wait
+      - name: Prepare the database
+        run: |
+          set -a; . ./.env; set +a
+          uv run --locked alembic upgrade head
+          uv run --locked python -m app.db.grants cmdb_app
+      - name: Run pytest
+        run: |
+          set -a; . ./.env; set +a
+          uv run --locked pytest -v tests/e2e
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs

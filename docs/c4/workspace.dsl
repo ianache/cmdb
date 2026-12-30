@@ -6,7 +6,7 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
         client = person "Cliente REST" "Usuario o sistema que consulta y mantiene la CMDB."
         agent = softwareSystem "Agente de IA" "Cliente MCP que consulta y registra información." "Externo"
 
-        idp = softwareSystem "Proveedor de identidad" "Emite los tokens y los roles de quien usa la API (OIDC)." "Externo"
+        idp = softwareSystem "Proveedor de identidad" "Emite los tokens y los roles de quien usa la API y el servidor MCP (OIDC). En local, Keycloak 26." "Externo"
 
         cmdb = softwareSystem "CMDB y Trazabilidad" "Gestiona CIs, relaciones con vigencia, funcionalidades y su impacto." {
             api = container "API REST" "Expone /api/v1: catálogos, relaciones, funcionalidades, trazabilidad, impacto y auditoría." "Python, FastAPI" {
@@ -21,7 +21,8 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
                 audit = component "Auditoría" "Registra quién, qué y por qué de cada escritura, y lo consulta." "app/services/audit_service.py"
             }
             mcp = container "Servidor MCP" "Expone tools para agentes de IA." "Python, FastMCP" {
-                tools = component "Tools MCP" "Seis tools con las mismas reglas que la API, bajo una identidad configurada." "app/mcp_server.py"
+                tools = component "Tools MCP" "Seis tools con las mismas reglas que la API." "app/mcp_server.py"
+                auth = component "Autenticación" "Valida los tokens por HTTP; por stdio, la identidad es configurada." "app/mcp_http.py"
                 write = component "Ruta de escritura" "Mismo módulo que usa la API." "app/db/tx.py"
                 rel = component "Relaciones" "Mismo módulo que usa la API." "app/services/rel_service.py"
                 func = component "Funcionalidades" "Mismo módulo que usa la API." "app/services/functionality_service.py"
@@ -37,6 +38,9 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
 
         cmdb.api.auth -> idp "Obtiene las claves de firma" "HTTPS"
         client -> idp "Obtiene un token" "OIDC"
+        cmdb.mcp.auth -> idp "Obtiene las claves de firma" "HTTPS"
+        agent -> idp "Inicia la sesión de una persona" "OAuth 2.1"
+        cmdb.mcp.tools -> cmdb.mcp.auth "Usa"
 
         cmdb.api -> cmdb.db "Lee y escribe" "SQL"
         cmdb.mcp -> cmdb.db "Lee y escribe" "SQL"

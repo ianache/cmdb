@@ -8,7 +8,7 @@ import pytest
 from app import auth
 from app.auth import KeyStore, TokenVerifier
 from app.domain.exceptions import AuthUnavailableError, UnauthenticatedError
-from scripts.dev_idp import AUDIENCE, DevIdp
+from tests.idp import AUDIENCE, DevIdp
 
 
 @pytest.fixture

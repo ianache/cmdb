@@ -16,6 +16,8 @@
 
 - Toda escritura pasa por `idempotent_write` con un `WriteContext` y registra su evento con `audit_service.record` en la misma transacción; si no, se revierte.
 - Toda ruta declara su permiso (`Editor`, `CatalogAdmin` o `require(...)`) y se añade a la tabla de `tests/integration/test_auth.py`. Toda tool MCP lo declara en `@tool(...)`.
+- Las tools MCP actúan como `_caller()`: la persona del token por HTTP, o la identidad configurada por stdio.
+- Los cambios del realm van en `deploy/keycloak/cmdb-realm.json` y se prueban con `tests/e2e`.
 - Sin valores por defecto para credenciales ni para la configuración de acceso: ver `docs/seguridad.md`.
 
 ## Base de datos

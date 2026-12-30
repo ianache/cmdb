@@ -1,0 +1,196 @@
+{
+  "realm": "cmdb",
+  "enabled": true,
+  "displayName": "CMDB",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "cmdb-reader",
+        "description": "Consulta"
+      },
+      {
+        "name": "cmdb-editor",
+        "description": "Consulta y escribe"
+      },
+      {
+        "name": "cmdb-admin",
+        "description": "Consulta, escribe, crea tipos y lee la auditoría"
+      },
+      {
+        "name": "cmdb-auditor",
+        "description": "Consulta y lee la auditoría"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "cmdb-cli",
+      "name": "CMDB: línea de comandos",
+      "description": "Tokens para la API y el MCP con scripts/login.py",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true",
+        "access.token.lifespan": "3600"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-cmdb-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "cmdb-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-cmdb-mcp",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "cmdb-mcp",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "cmdb-agent",
+      "name": "CMDB: agentes de IA",
+      "description": "Claude Code, Codex y otros clientes MCP",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1/callback",
+        "http://localhost:8765/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-cmdb-mcp",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "cmdb-mcp",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "fullScopeAllowed": false
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "cmdb-cli",
+      "roles": [
+        "cmdb-reader",
+        "cmdb-editor",
+        "cmdb-admin",
+        "cmdb-auditor"
+      ]
+    },
+    {
+      "client": "cmdb-agent",
+      "roles": [
+        "cmdb-reader",
+        "cmdb-editor",
+        "cmdb-admin",
+        "cmdb-auditor"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "dev-reader",
+      "email": "dev-reader@example.com",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Reader",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CMDB_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-cmdb",
+        "cmdb-reader"
+      ]
+    },
+    {
+      "username": "dev-editor",
+      "email": "dev-editor@example.com",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Editor",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CMDB_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-cmdb",
+        "cmdb-editor"
+      ]
+    },
+    {
+      "username": "dev-admin",
+      "email": "dev-admin@example.com",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Admin",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CMDB_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-cmdb",
+        "cmdb-admin"
+      ]
+    },
+    {
+      "username": "dev-auditor",
+      "email": "dev-auditor@example.com",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Auditor",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CMDB_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-cmdb",
+        "cmdb-auditor"
+      ]
+    }
+  ]
+}
