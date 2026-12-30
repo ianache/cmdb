@@ -61,7 +61,8 @@
             "id.token.claim": "false"
           }
         }
-      ]
+      ],
+      "fullScopeAllowed": false
     },
     {
       "clientId": "cmdb-agent",
@@ -90,6 +91,27 @@
             "id.token.claim": "false"
           }
         }
+      ],
+      "fullScopeAllowed": false
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "cmdb-cli",
+      "roles": [
+        "cmdb-reader",
+        "cmdb-editor",
+        "cmdb-admin",
+        "cmdb-auditor"
+      ]
+    },
+    {
+      "client": "cmdb-agent",
+      "roles": [
+        "cmdb-reader",
+        "cmdb-editor",
+        "cmdb-admin",
+        "cmdb-auditor"
       ]
     }
   ],

@@ -33,7 +33,7 @@ Sirve cualquier proveedor OIDC que emita tokens de acceso JWT con firma asimétr
 - **Usuarios y roles:** se crean en la [consola](http://localhost:8080/admin), en el realm `cmdb`. Asigna uno de los roles `cmdb-*` a cada usuario.
 - **Cambios en el realm:** el archivo solo se importa si el realm no existe. En una instalación en uso, haz el cambio en la consola.
 - **Cortar el acceso:** los agentes renuevan su sesión sin volver a pedir la contraseña. Para cortarla, desactiva el usuario en la consola.
-- **Copias:** `scripts.backup` copia la base de `MIGRATION_DATABASE_URL`. Para copiar también usuarios y roles, repítelo con esa dirección terminada en `/keycloak`.
+- **Copias:** `scripts.backup` copia la base de `MIGRATION_DATABASE_URL`. Para copiar también usuarios y roles, repítelo con esa dirección terminada en `/keycloak`. Para recuperarlos, restaura esa copia con el nombre `keycloak`, con esa base vacía y antes de arrancar Keycloak.
 
 **Solo para desarrollo:** usa HTTP y publica sus puertos solo en esta máquina. En producción pon Keycloak detrás de HTTPS, cambia `KC_HOSTNAME` y `OIDC_ISSUER`, y elimina los usuarios `dev-*` y el administrador inicial.
 

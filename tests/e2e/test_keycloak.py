@@ -137,7 +137,8 @@ def authorize(redirect_uri, **extra):
     page = browser.get(metadata["authorization_endpoint"], params={
         "client_id": "cmdb-agent", "response_type": "code", "redirect_uri": redirect_uri, "state": "s",
         # Claude Code adds offline_access when the issuer offers it.
-        "scope": " ".join([*resource["scopes_supported"], "offline_access"]), "prompt": "consent", "resource": resource["resource"],
+        "scope": " ".join([*resource["scopes_supported"], "offline_access"]), "prompt": "consent",
+        "resource": resource["resource"],
     } | extra)
     return browser, page, metadata
 
@@ -159,6 +160,9 @@ def test_an_agent_logs_a_person_in_and_acts_as_them(redirect_uri):
     claims = jwt.decode(granted["access_token"], options={"verify_signature": False})
     assert claims["preferred_username"] == "dev-reader" and claims["exp"] - claims["iat"] == 300
     assert granted["refresh_token"]
+    # Nothing but this server and these roles: not the person's Keycloak account.
+    assert claims["aud"] == "cmdb-mcp" and "resource_access" not in claims
+    assert set(claims["realm_access"]["roles"]) == {"cmdb-reader", "offline_access"}
 
     async def write():
         async with mcp_client(granted["access_token"]) as client:
@@ -177,7 +181,7 @@ def test_an_agent_needs_pkce_and_a_registered_address():
     assert page.status_code == 400
 
 
-def test_passwords_are_not_exchanged_for_tokens():
+def test_our_clients_do_not_exchange_passwords_for_tokens():
     for client in ("cmdb-cli", "cmdb-agent"):
         response = httpx.post(f"{ISSUER}/protocol/openid-connect/token", data={
             "client_id": client, "grant_type": "password", "username": "dev-admin", "password": PASSWORD,
