@@ -2,27 +2,30 @@
 
 Servicio backend en **FastAPI**, **FastMCP** y **MySQL 8.0** que materializa el modelo conceptual canónico de Configuration Management (CMDB tipada por roles, vigencia temporal con `guid`, DAG reutilizable de funcionalidades y trazabilidad ágil/QA).
 
-## Arranque local (MySQL 8.0 + FastAPI)
+## Arranque local (MySQL 8.0, Keycloak 26 y FastAPI)
 
 ```bash
 python3 scripts/dev_env.py                 # crea .env con contraseñas aleatorias
 set -a; . ./.env; set +a                   # en cada terminal
-docker compose up -d --wait
+docker compose up -d --wait                # un MySQL para todo y Keycloak ya configurado; la primera vez tarda cerca de un minuto
 uv sync
 uv run alembic upgrade head                # crea o actualiza el esquema; ver docs/database.md
 uv run python -m app.db.grants cmdb_app    # limita la cuenta de la aplicación; repetir tras cada migración
 docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" cmdb-mysql8 mysql -uroot --default-character-set=utf8mb4 cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
-uv run python -m scripts.dev_idp           # emisor de tokens de desarrollo; déjalo en otra terminal
-uv run uvicorn app.main:app --reload --port 8000
+uv run uvicorn app.main:app --reload --port 8000   # API
+uv run uvicorn app.mcp_http:app --port 8001        # servidor MCP, en otra terminal
 ```
 
-`dev_idp` imprime un token por rol:
+Para llamar a la API, obtén un token. El comando muestra una dirección: ábrela y entra como `dev-reader`, `dev-editor`, `dev-admin` o `dev-auditor`, con la contraseña `CMDB_DEV_PASSWORD` de `.env`.
 
 ```bash
-curl -H "Authorization: Bearer <token>" http://127.0.0.1:8000/api/v1/ci-types
+export CMDB_TOKEN=$(uv run python -m scripts.login)      # dura una hora
+curl -H "Authorization: Bearer $CMDB_TOKEN" http://127.0.0.1:8000/api/v1/ci-types
 ```
 
-Si ya tenías el contenedor con las contraseñas anteriores, escríbelas en `.env` o recrea la base con `docker compose down -v` (borra los datos).
+La consola de Keycloak está en <http://localhost:8080/admin> (usuario `admin`, contraseña `KEYCLOAK_ADMIN_PASSWORD`).
+
+Si ya tenías una instalación sin Keycloak, sigue [estos pasos](docs/seguridad.md#añadir-keycloak-a-una-instalación-anterior).
 
 ## Acceso y auditoría
 
@@ -53,10 +56,11 @@ Para usar las tools desde Claude Code o Codex, sigue la [guía del servidor MCP]
 
 ```bash
 uv run pytest tests/unit          # sin base de datos
-uv run pytest tests/integration   # requiere el arranque local de arriba, menos dev_idp
+uv run pytest tests/integration   # requiere la base de datos del arranque local
+uv run pytest tests/e2e           # requiere también Keycloak y los puertos 8000 y 8001 libres
 ```
 
-El workflow `ci` ejecuta ambas en cada push y en cada pull request.
+El workflow `ci` ejecuta las tres en cada push y en cada pull request.
 
 ## Alcance
 

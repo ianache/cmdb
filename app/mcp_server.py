@@ -1,7 +1,8 @@
 """MCP tools. Same services and write path as the REST API.
 
-The server is a local process with its own database access, so it acts under one identity, set in
-MCP_ACTOR and MCP_ROLES by whoever configures it.
+Over HTTP (app/mcp_http.py) each call acts as the subject of its token. Over stdio the server is a
+local process with its own database access, so it acts under one identity, set in MCP_ACTOR and
+MCP_ROLES by whoever configures it.
 """
 import functools
 import sys
@@ -12,6 +13,7 @@ from uuid import UUID
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
 from pydantic import Field
 
@@ -36,7 +38,7 @@ mcp = FastMCP("cmdb-traceability", mask_error_details=True)
 IdempotencyKey = Annotated[str, Field(min_length=8, max_length=128)]
 Reason = Annotated[str | None, Field(max_length=500, description="Why the change is made; kept in the audit trail")]
 
-identity: Principal | None = None
+identity: Principal | None = None  # over stdio
 _request_id: ContextVar[str] = ContextVar("mcp_request_id")
 
 
@@ -51,6 +53,11 @@ def load_identity() -> Principal:
         raise ConfigError(f"MCP_ROLES has unknown roles: {', '.join(sorted(unknown))}. Use {', '.join(ROLES)}")
     # The prefix keeps a server from passing for the user of a token.
     return Principal(f"mcp:{name}", name, roles)
+
+
+def _caller() -> Principal | None:
+    token = get_access_token()
+    return token.claims["principal"] if token else identity
 
 
 def _error_code(exc: BaseException) -> str:
@@ -69,6 +76,7 @@ class CallLog(Middleware):
     """Logs every call, including those rejected before the tool runs."""
 
     async def on_call_tool(self, context, call_next):
+        caller = _caller()
         request_id, started, error_code = new_request_id(), time.perf_counter(), None
         _request_id.set(request_id)
         try:
@@ -79,7 +87,7 @@ class CallLog(Middleware):
         finally:
             log_call(
                 request_id=request_id, started=started, error_code=error_code,
-                actor=identity and identity.subject, tool=context.message.name,
+                actor=caller and caller.subject, tool=context.message.name,
             )
 
 
@@ -93,8 +101,9 @@ def tool(permission: Permission):
         @functools.wraps(function)
         def wrapper(*args, **kwargs):
             try:
-                if identity is None or not identity.can(permission):
-                    raise ForbiddenError(f"This server's identity lacks the '{permission}' permission")
+                caller = _caller()
+                if caller is None or not caller.can(permission):
+                    raise ForbiddenError(f"The caller lacks the '{permission}' permission")
                 return function(*args, **kwargs)
             except DomainError as exc:
                 retry = " (retryable=true)" if exc.retryable else ""
@@ -106,7 +115,7 @@ def tool(permission: Permission):
 
 
 def _write(operation, name: str, arguments: dict, reason: str | None, key: str | None = None) -> dict:
-    context = WriteContext(identity, "MCP", _request_id.get(), reason)
+    context = WriteContext(_caller(), "MCP", _request_id.get(), reason)
     return idempotent_write(operation, context=context, key=key, endpoint=f"MCP:{name}", payload=arguments)
 
 

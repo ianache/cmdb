@@ -7,14 +7,51 @@ La API no arranca si falta alguna variable obligatoria.
 | Variable | Obligatoria | Uso |
 |---|---|---|
 | `DATABASE_URL` | Sí | Cuenta de la aplicación, limitada con `app.db.grants` |
-| `OIDC_ISSUER` | Sí | Emisor de los tokens, igual que en su campo `iss`. Con HTTPS, salvo en `127.0.0.1` |
+| `OIDC_ISSUER` | Sí | Emisor de los tokens, igual que en su campo `iss`. Con HTTPS, salvo en `127.0.0.1` y `localhost` |
 | `OIDC_AUDIENCE` | Sí | Identificador de esta API en el campo `aud` |
 | `OIDC_JWKS_URL` | No | Claves de firma; si falta, se descubren desde el emisor |
 | `OIDC_ROLES_CLAIM` | No | Campo con los roles; por defecto `roles`. Admite rutas con puntos, como `realm_access.roles` |
 | `MIGRATION_DATABASE_URL` | Para migraciones, permisos y copias | Cuenta propietaria. No la configures en el servidor de la API |
-| `MCP_ACTOR`, `MCP_ROLES` | Para el servidor MCP | Su identidad: ver [mcp.md](mcp.md) |
+| `MCP_AUDIENCE` | Para el servidor MCP por HTTP | Su identificador en el campo `aud`. Distinto al de la API, para que un token de una no sirva en la otra |
+| `MCP_PUBLIC_URL` | Para el servidor MCP por HTTP | Dirección con la que lo ven los clientes, sin `/mcp` |
+| `MCP_ACTOR`, `MCP_ROLES` | Para el servidor MCP por stdio | Su identidad: ver [mcp.md](mcp.md) |
 
 Sirve cualquier proveedor OIDC que emita tokens de acceso JWT con firma asimétrica. La API no emite tokens ni guarda usuarios.
+
+## Keycloak
+
+`docker compose` levanta Keycloak 26 en `http://localhost:8080` e importa el realm `cmdb` de [`deploy/keycloak/cmdb-realm.json`](../deploy/keycloak/cmdb-realm.json):
+
+| Qué | Contenido |
+|---|---|
+| Roles | Los cuatro de la tabla de abajo |
+| Cliente `cmdb-cli` | `scripts/login.py`: tokens de una hora para la API y el MCP |
+| Cliente `cmdb-agent` | Agentes de IA: OAuth con PKCE, tokens de cinco minutos solo para el MCP |
+| Usuarios de desarrollo | `dev-reader`, `dev-editor`, `dev-admin` y `dev-auditor`, uno por rol |
+
+- **Base de datos:** Keycloak usa el mismo servidor MySQL que la CMDB, con su propia base `keycloak` y su propia cuenta. Ninguna de las dos cuentas ve la base de la otra.
+- **Usuarios y roles:** se crean en la [consola](http://localhost:8080/admin), en el realm `cmdb`. Asigna uno de los roles `cmdb-*` a cada usuario.
+- **Cambios en el realm:** el archivo solo se importa si el realm no existe. En una instalación en uso, haz el cambio en la consola.
+- **Cortar el acceso:** los agentes renuevan su sesión sin volver a pedir la contraseña. Para cortarla, desactiva el usuario en la consola.
+- **Copias:** `scripts.backup` copia la base de `MIGRATION_DATABASE_URL`. Para copiar también usuarios y roles, repítelo con esa dirección terminada en `/keycloak`.
+
+**Solo para desarrollo:** usa HTTP y publica sus puertos solo en esta máquina. En producción pon Keycloak detrás de HTTPS, cambia `KC_HOSTNAME` y `OIDC_ISSUER`, y elimina los usuarios `dev-*` y el administrador inicial.
+
+### Añadir Keycloak a una instalación anterior
+
+Si los datos son de prueba, borra `.env`, ejecuta `docker compose down -v` y repite el arranque del [README](../README.md).
+
+Para conservarlos:
+
+1. Guarda tu `.env` con otro nombre, ejecuta `python3 scripts/dev_env.py` y vuelve a poner en el nuevo tus valores de `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD`, `DATABASE_URL` y `MIGRATION_DATABASE_URL`.
+2. Carga las variables con `set -a; . ./.env; set +a`.
+3. Crea la base de Keycloak y arranca el resto:
+
+```bash
+docker compose up -d --wait mysql
+docker compose exec mysql bash /docker-entrypoint-initdb.d/10-keycloak.sh
+docker compose up -d --wait
+```
 
 ## Roles
 

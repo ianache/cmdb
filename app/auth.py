@@ -121,10 +121,10 @@ class TokenVerifier:
         self._keys = KeyStore(self._fetch_keys)
 
     @classmethod
-    def from_env(cls) -> "TokenVerifier":
+    def from_env(cls, audience: str = "OIDC_AUDIENCE") -> "TokenVerifier":
         return cls(
             required("OIDC_ISSUER"),
-            required("OIDC_AUDIENCE"),
+            required(audience),
             optional("OIDC_JWKS_URL"),
             optional("OIDC_ROLES_CLAIM") or "roles",
         )
