@@ -1,6 +1,7 @@
 """A role admits several CI types (US-30).
 
-rel_role_type.allowed_ci_type_id is no longer read. It stays, nullable, until a later release.
+rel_role_type.allowed_ci_type_id is no longer written. It stays, nullable, because the previous version writes it
+while it still runs. The revision that drops it must first copy its values to rel_role_allowed_type again.
 """
 from alembic import op
 

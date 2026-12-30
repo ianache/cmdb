@@ -19,8 +19,10 @@ Los servicios son CIs: tienen dueño, etapa, relaciones e historial como los dem
 
 ```bash
 api=http://127.0.0.1:8000/api/v1; auth="Authorization: Bearer $CMDB_TOKEN"
-curl -H "$auth" $api/rel-types    # muestra los identificadores
-curl -X PATCH -H "$auth" --json '{"roles": [{"role_slot": 2, "add_ci_type_ids": [5]}]}' $api/rel-types/3
+id() { curl -s -H "$auth" "$api/$1" | jq --arg code "$2" '.[] | select(.code == $code) | .id'; }
+curl -X PATCH -H "$auth" -H "Idempotency-Key: $(date +%s)-$RANDOM" \
+  --json "{\"roles\": [{\"role_slot\": 2, \"add_ci_type_ids\": [$(id ci-types DATABASE)]}]}" \
+  "$api/rel-types/$(id rel-types SUPPORTED_BY)"
 ```
 
 ## Varios tipos de CI por rol
@@ -40,7 +42,8 @@ Cada rol de un tipo de relación admite una lista de tipos de CI, `allowed_ci_ty
 Los tipos de relación que ya tenías quedan en `BOTH`, como hasta ahora, hasta que los configures. En una dependencia con el consumidor en el rol 1 y el proveedor en el rol 2 conviene `TO_SLOT_1`, para que cambiar un consumidor no marque a su proveedor.
 
 ```bash
-curl -X PATCH -H "$auth" --json '{"impact_direction": "TO_SLOT_1"}' $api/rel-types/6
+curl -X PATCH -H "$auth" -H "Idempotency-Key: $(date +%s)-$RANDOM" \
+  --json '{"impact_direction": "TO_SLOT_1"}' "$api/rel-types/$(id rel-types DEPENDENCY)"
 ```
 
 ## Ofertas y catálogo
@@ -67,5 +70,7 @@ Los CIs retirados no aparecen ni transmiten el impacto, salvo el CI consultado. 
 uv run alembic upgrade head
 uv run python -m app.db.grants cmdb_app
 ```
+
+**Si ya tenías un tipo con uno de estos códigos,** se conserva tal como estaba y la migración lo avisa. Los tipos de CI de servicio solo se marcan como servicio. En un tipo de relación, revisa qué hay en cada rol: si el rol 1 es el que depende, añade los tipos de CI que falten y pon `TO_SLOT_1`; si es al revés, crea otro tipo de relación con otro código.
 
 **Cambio para los clientes de la API:** en `/rel-types`, `allowed_ci_type_id` pasa a ser la lista `allowed_ci_type_ids`.

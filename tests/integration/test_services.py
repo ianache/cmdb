@@ -223,3 +223,37 @@ def test_offerings_belong_to_services_and_have_a_level(world, stack):
         assert world.offering(stack["service"], **wrong).status_code == 422, wrong
     assert world.offering(stack["service"]).status_code == 201
     assert refused(world.offering(stack["service"])) == (409, "DOMAIN_DUPLICATE_KEY")
+
+
+def test_a_type_created_by_the_previous_version_works(api, owner, world):
+    """While upgrading, the old application writes only rel_role_type.allowed_ci_type_id."""
+    kind, other = world.ci_type("K"), world.ci_type("O")
+    code, type_id = f"OLD-{world.tag}", world.types[kind]["id"]
+    owner.execute(text("INSERT INTO rel_type (code, name, description) VALUES (:c, 'o', 'o')"), {"c": code})
+    for slot in (1, 2):
+        owner.execute(
+            text(
+                "INSERT INTO rel_role_type (rel_type_id, allowed_ci_type_id, role_slot, name, description)"
+                " SELECT id, :type, :slot, 'r', 'r' FROM rel_type WHERE code = :c"
+            ),
+            {"type": type_id, "slot": slot, "c": code},
+        )
+    owner.commit()
+    world.rel_types[code] = found = next(t for t in api.get("/rel-types").json() if t["code"] == code)
+    assert [r["allowed_ci_type_ids"] for r in found["roles"]] == [[type_id], [type_id]]
+    assert world.rel(code, world.ci(kind, "a"), world.ci(kind, "b")).status_code == 201
+    grown = api.patch(f"/rel-types/{found['id']}", {
+        "roles": [{"role_slot": 2, "add_ci_type_ids": [world.types[other]["id"]]}],
+    }).json()
+    assert grown["roles"][1]["allowed_ci_type_ids"] == [type_id, world.types[other]["id"]]
+
+
+def test_the_past_does_not_change_when_a_ci_is_retired_today(api, world):
+    """The relation starts before the CIs were registered."""
+    kind = world.ci_type("K")
+    world.rel_type("USES", [kind], [kind])
+    a, b = world.ci(kind, "a"), world.ci(kind, "b")
+    world.rel("USES", a, b)
+    assert impact(api, a, as_of="2026-06-01T00:00:00Z")["impacted_ci_ids"] == [a, b]
+    api.patch(f"/cis/{b}", {"status": "RETIRED"})
+    assert impact(api, a, as_of="2026-06-01T00:00:00Z")["impacted_ci_ids"] == [a, b]

@@ -20,6 +20,7 @@ from app.schemas import (
     utc_now,
 )
 from app.services.audit_service import record
+from app.services.catalog_service import ALLOWED_TYPES
 from app.services.common import insert, require_row
 
 
@@ -44,7 +45,7 @@ def _validate_roles(session: Session, rel_type_id: int, roles: list[RelRoleInput
             raise NotFoundError(f"ci id={role.ci_id} not found")
         role_type = require_row(session, "rel_role_type", role.rel_role_type_id)
         allowed = session.execute(
-            text("SELECT 1 FROM rel_role_allowed_type WHERE rel_role_type_id = :role AND ci_type_id = :type"),
+            text(f"SELECT 1 FROM {ALLOWED_TYPES} a WHERE rel_role_type_id = :role AND ci_type_id = :type"),
             {"role": role.rel_role_type_id, "type": ci_types[role.ci_id]},
         ).first()
         if (

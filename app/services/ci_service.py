@@ -172,10 +172,11 @@ def stages(session: Session, ci_ids: list[int], as_of: datetime | None = None) -
     found = dict(rows.all())
     if as_of is None or not ci_ids:
         return found
-    for picked, value, condition in (("MIN", "before_json", ">"), ("MAX", "after_json", "<=")):
+    first_known = "COALESCE(before_json->>'$.status', after_json->>'$.status')"  # nothing before a create
+    for picked, value, condition in (("MIN", first_known, ">"), ("MAX", "after_json->>'$.status'", "<=")):
         rows = session.execute(
             text(
-                f"SELECT CAST(object_id AS UNSIGNED), {value}->>'$.status' FROM audit_event WHERE id IN ("
+                f"SELECT CAST(object_id AS UNSIGNED), {value} FROM audit_event WHERE id IN ("
                 f" SELECT {picked}(id) FROM audit_event WHERE object_type = 'ci' AND object_id IN :ids"
                 f" AND occurred_at {condition} :at GROUP BY object_id) AND {value} IS NOT NULL"
             ).bindparams(ids),

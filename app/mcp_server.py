@@ -169,7 +169,7 @@ def tool_search_cis(filters: CiFilters | None = None) -> dict:
 
 @tool("read")
 def tool_analyze_change_impact(ci_id: int, as_of: UtcDateTime | None = None, max_depth: int = 5) -> dict:
-    """CIs, functionalities, stories, criteria and test cases affected by changing a CI."""
+    """Services (with offerings and path), CIs, functionalities, stories, criteria and tests a CI change affects."""
     if not 0 <= max_depth <= 20:
         raise ToolError("max_depth must be between 0 and 20")
     with ReadSession() as session:

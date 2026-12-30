@@ -6,6 +6,12 @@ from app.schemas import CiTypeInput, RelTypeInput, RelTypePatch
 from app.services.audit_service import record
 from app.services.common import insert, require_row
 
+# With the types that the version before 0009 writes while it still runs. Goes away with that column, once copied.
+ALLOWED_TYPES = """(
+    SELECT rel_role_type_id, ci_type_id FROM rel_role_allowed_type
+    UNION SELECT id, allowed_ci_type_id FROM rel_role_type WHERE allowed_ci_type_id IS NOT NULL
+)"""
+
 
 def create_ci_type(session: Session, payload: CiTypeInput) -> dict:
     new_id = insert(
@@ -91,7 +97,7 @@ def _rel_types(session: Session, rel_type_id: int | None = None) -> list[dict]:
     roles = session.execute(
         text(
             "SELECT r.id, r.rel_type_id, r.role_slot, r.name, r.description, a.ci_type_id"
-            " FROM rel_role_type r JOIN rel_role_allowed_type a ON a.rel_role_type_id = r.id"
+            f" FROM rel_role_type r JOIN {ALLOWED_TYPES} a ON a.rel_role_type_id = r.id"
             " WHERE :id IS NULL OR r.rel_type_id = :id ORDER BY r.rel_type_id, r.role_slot, a.ci_type_id"
         ),
         {"id": rel_type_id},

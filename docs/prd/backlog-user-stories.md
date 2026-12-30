@@ -63,7 +63,7 @@
   **quiero** definir un `rel_type` extensible junto con sus exactamente 2 `rel_role_type` (`role_slot` 1 y 2),  
   **para** soportar relaciones como `Composition`, `Hierarchy` u otras futuras sin cambiar el esquema.
 * **AC-05.1:** `POST /api/v1/rel-types` rechaza con `422` (`DOMAIN_ARITY_VIOLATION`) cualquier payload que no incluya exactamente los slots `1` y `2`.
-* **AC-05.2:** Cada `rel_role_type` referencia un `allowed_ci_type_id` válido y almacena `name` y `description`.
+* **AC-05.2:** Cada `rel_role_type` admite uno o varios tipos de CI válidos (`allowed_ci_type_ids`, desde US-30) y almacena `name` y `description`.
 * **AC-05.3:** La creación de `rel_type` y sus 2 `rel_role_type` ocurre en una sola transacción.
 
 ---
@@ -75,7 +75,7 @@
   **quiero** crear una relación `rel` con `guid` único, `from_date`, `thru_date` opcional y sus 2 `rel_role`,  
   **para** registrar vínculos válidos entre CIs sin estados parciales.
 * **AC-06.1:** Se valida que `from_date <= thru_date` cuando `thru_date` no es `NULL`.
-* **AC-06.2:** Se valida que para ambos slots el `ci.ci_type_id` coincida con `rel_role_type.allowed_ci_type_id`; en caso contrario responde `409` (`DOMAIN_CI_TYPE_MISMATCH`).
+* **AC-06.2:** Se valida que para ambos slots el `ci.ci_type_id` esté entre los tipos que admite su rol (`allowed_ci_type_ids`); en caso contrario responde `409` (`DOMAIN_CI_TYPE_MISMATCH`).
 * **AC-06.3:** Se exige header `Idempotency-Key`; reenviar la misma llave con igual payload devuelve la respuesta cacheada sin duplicar filas; reenviarla con payload distinto devuelve `409`.
 
 #### US-07 · Cierre de vigencia de una relación (`POST /api/v1/rels/{rel_guid}/close`)
