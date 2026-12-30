@@ -27,10 +27,10 @@ def _answers() -> dict[str, str]:
         name, _, value = argument.partition("=")
         if name != "status":
             continue
-        old, _, stage = value.rpartition(":")
-        if not old or stage not in STAGES:
+        old, colon, stage = value.rpartition(":")
+        if not colon or stage not in STAGES:
             raise SystemExit(f"-x {argument}: use status=VALUE:STAGE, with a stage of {', '.join(STAGES)}")
-        answers[old.casefold()] = stage
+        answers[old.strip().casefold()] = stage
     return answers
 
 

@@ -62,6 +62,7 @@ curl -H "$auth" "$api/cis/1/responsibles?as_of=2026-06-30T00:00:00Z"
 
 - `GET /cis/{id}/history`: cada cambio del CI y de sus responsables, con su motivo. Quién lo hizo está en `/audit-events`, que exige otro permiso.
 - `GET /cis/{id}?as_of=`: el CI como estaba en esa fecha. Si es anterior a la auditoría responde `409 DOMAIN_HISTORY_UNAVAILABLE`; si el CI no existía, `404`.
+- El dueño en una fecha sale de los periodos registrados: corregir uno con fecha pasada cambia también lo que se ve en esa fecha. Su nombre es siempre el actual.
 
 ## Actualizar desde el MVP 1
 

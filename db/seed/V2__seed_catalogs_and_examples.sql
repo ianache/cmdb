@@ -36,7 +36,8 @@ INSERT IGNORE INTO ci (ci_type_id, external_key, name, status)
 INSERT IGNORE INTO party (kind, external_key, name) VALUES ('TEAM', 'equipo-portal', 'Equipo Portal');
 INSERT IGNORE INTO ci_responsibility (ci_id, role, party_id, from_date)
   SELECT c.id, 'OWNER', p.id, '2026-01-01' FROM ci c JOIN party p ON p.external_key = 'equipo-portal'
-  WHERE c.external_key IN ('portal-web', 'ms-kilometraje');
+  WHERE c.external_key IN ('portal-web', 'ms-kilometraje')
+    AND NOT EXISTS (SELECT 1 FROM ci_responsibility r WHERE r.ci_id = c.id AND r.role = 'OWNER');
 
 INSERT IGNORE INTO rel (guid, rel_type_id, from_date)
   SELECT '00000000-0000-4000-8000-000000000001', id, '2026-01-01' FROM rel_type WHERE code = 'COMPOSITION';

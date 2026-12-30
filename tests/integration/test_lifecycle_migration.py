@@ -3,11 +3,16 @@ import json
 import os
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+
+from app.schemas import utc_now
+from app.services import ci_service
 
 from .conftest import OWNER
 
@@ -75,6 +80,24 @@ def test_unknown_values_stop_it_before_any_change(old):
     answered = alembic("-x", "status=En revisión:BUILD", "-x", "status=INACTIVE:RETIRED", "upgrade", "head")
     assert answered.returncode == 0, answered.stderr
     assert stages(connection) == {"ACTIVO": "ACTIVE", "En revisión": "BUILD", "INACTIVE": "RETIRED"}
+
+
+def test_blank_values_can_be_answered(old):
+    connection, alembic = old
+    add(connection, "Dudoso ", "   ")
+    assert "'Dudoso '" in alembic("upgrade", "head").stderr
+    answered = alembic("-x", "status=Dudoso :BUILD", "-x", "status=   :RETIRED", "upgrade", "head")
+    assert answered.returncode == 0, answered.stderr
+    assert stages(connection) == {"Dudoso ": "BUILD", "   ": "RETIRED"}
+
+
+def test_the_present_needs_no_audit_trail(old):
+    connection, alembic = old
+    add(connection, "ACTIVE")
+    assert alembic("upgrade", "head").returncode == 0
+    ci = connection.execute(text("SELECT id FROM ci")).scalar_one()
+    with Session(connection) as session:
+        assert ci_service.get_ci(session, ci, utc_now() + timedelta(seconds=1))["status"] == "ACTIVE"
 
 
 def test_the_sql_can_be_reviewed_without_running_it(old):

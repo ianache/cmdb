@@ -11,7 +11,7 @@ from app.domain.exceptions import (
     NotFoundError,
     OwnerRequiredError,
 )
-from app.schemas import CiFilters, CiInput, CiPatch
+from app.schemas import CiFilters, CiInput, CiPatch, utc_now
 from app.services.audit_service import record
 from app.services.common import insert, require_row
 
@@ -160,7 +160,7 @@ def _state_at(session: Session, row: dict, as_of: datetime) -> dict:
     if (following and following["action"] == "create") or as_of < row["created_at"]:
         raise NotFoundError(f"ci id={row['id']} did not exist at that time")
     audited_since = session.execute(text("SELECT MIN(occurred_at) FROM audit_event")).scalar()
-    if audited_since is None or as_of < audited_since:
+    if as_of < (audited_since or utc_now()):
         raise HistoryUnavailableError("There is no record of the CI at that time: it is older than the audit trail")
     return json.loads(following["before_json"]) if following else row
 
