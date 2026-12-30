@@ -18,6 +18,10 @@ RELEASED = {
     "db/alembic/versions/0006_ci_lifecycle.py": "ffc3a53d4936ec7344cf9cfab0b022fbc72baa3027d2cfae74368bb64da7f522",
     "db/alembic/versions/0007_ci_attributes.py": "3312aeb516026d929e1073e28dbf0ca76d6a7c12b68f8dbc77f18774f4f84088",
     "db/alembic/versions/0008_responsibility.py": "9e38161031ab1ced10473a6af3297bd71bffa99ca3ad043faabc6128cf6fd5e2",
+    "db/alembic/versions/0009_rel_role_allowed_type.py": "7b54cf7e5e34f22d6523897d9675f436a59aec6bb7583fcc4d27ddd5f6446c84",
+    "db/alembic/versions/0010_impact_direction.py": "4d3974ae4d5100786ba7b4ed3012f3dccc70d9f0c9a51252af323729eee0cfe0",
+    "db/alembic/versions/0011_service_model.py": "d93a529b5ce861869e83c0fe684fe40a09cbdad7c5e2de3a6a793a5df226193c",
+    "db/alembic/versions/0012_service_offering.py": "66ea7bed5853c0c04ae39b71f10d84051bfdfc5f173ee112c906b6b93dff6c20",
 }
 
 
@@ -30,5 +34,7 @@ def test_released_migrations_are_unchanged():
 def test_history_is_linear_with_one_head():
     scripts = ScriptDirectory.from_config(Config(ROOT / "alembic.ini"))
     revisions = [r.revision for r in scripts.walk_revisions()]
-    assert revisions == ["0008", "0007", "0006", "0005", "0004", "0003", "0002", "0001"]
+    assert revisions == [
+        "0012", "0011", "0010", "0009", "0008", "0007", "0006", "0005", "0004", "0003", "0002", "0001",
+    ]
     assert len(scripts.get_heads()) == 1

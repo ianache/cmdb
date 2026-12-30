@@ -43,10 +43,14 @@ def _validate_roles(session: Session, rel_type_id: int, roles: list[RelRoleInput
         if role.ci_id not in ci_types:
             raise NotFoundError(f"ci id={role.ci_id} not found")
         role_type = require_row(session, "rel_role_type", role.rel_role_type_id)
+        allowed = session.execute(
+            text("SELECT 1 FROM rel_role_allowed_type WHERE rel_role_type_id = :role AND ci_type_id = :type"),
+            {"role": role.rel_role_type_id, "type": ci_types[role.ci_id]},
+        ).first()
         if (
             role_type["rel_type_id"] != rel_type_id
             or role_type["role_slot"] != role.role_slot
-            or role_type["allowed_ci_type_id"] != ci_types[role.ci_id]
+            or not allowed
         ):
             raise CiTypeMismatchError(f"ci id={role.ci_id} is not allowed in slot {role.role_slot}")
     return by_slot

@@ -28,7 +28,7 @@ def test_ci_identity(api, tag, catalog):
 
 
 def test_rel_type_requires_exactly_slots_1_and_2(api, tag, catalog):
-    role = {"role_slot": 1, "allowed_ci_type_id": catalog["ci_types"][0], "name": "r", "description": "r"}
+    role = {"role_slot": 1, "allowed_ci_type_ids": [catalog["ci_types"][0]], "name": "r", "description": "r"}
     for slots in ((1,), (1, 1), (1, 2, 2), (2, 3)):
         payload = {"code": f"X-{tag}", "name": "x", "description": "x",
                    "roles": [role | {"role_slot": s} for s in slots]}
@@ -38,8 +38,8 @@ def test_rel_type_requires_exactly_slots_1_and_2(api, tag, catalog):
 
 def test_rel_type_creation_is_atomic(api, tag, catalog):
     roles = [
-        {"role_slot": 1, "allowed_ci_type_id": catalog["ci_types"][0], "name": "r", "description": "r"},
-        {"role_slot": 2, "allowed_ci_type_id": 999999999, "name": "r", "description": "r"},
+        {"role_slot": 1, "allowed_ci_type_ids": [catalog["ci_types"][0]], "name": "r", "description": "r"},
+        {"role_slot": 2, "allowed_ci_type_ids": [999999999], "name": "r", "description": "r"},
     ]
     response = api.post("/rel-types", {"code": f"A-{tag}", "name": "a", "description": "a", "roles": roles})
     assert response.status_code == 404

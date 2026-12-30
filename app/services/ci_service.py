@@ -2,7 +2,7 @@
 import json
 from datetime import datetime
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.domain.exceptions import (
@@ -163,6 +163,26 @@ def _state_at(session: Session, row: dict, as_of: datetime) -> dict:
     if as_of < (audited_since or utc_now()):
         raise HistoryUnavailableError("There is no record of the CI at that time: it is older than the audit trail")
     return json.loads(following["before_json"]) if following else row
+
+
+def stages(session: Session, ci_ids: list[int], as_of: datetime | None = None) -> dict[int, str]:
+    """The stage of each CI, now or at a time. Older than the audit trail, the first one known."""
+    ids = bindparam("ids", expanding=True)
+    rows = session.execute(text("SELECT id, status FROM ci WHERE id IN :ids").bindparams(ids), {"ids": ci_ids})
+    found = dict(rows.all())
+    if as_of is None or not ci_ids:
+        return found
+    for picked, value, condition in (("MIN", "before_json", ">"), ("MAX", "after_json", "<=")):
+        rows = session.execute(
+            text(
+                f"SELECT CAST(object_id AS UNSIGNED), {value}->>'$.status' FROM audit_event WHERE id IN ("
+                f" SELECT {picked}(id) FROM audit_event WHERE object_type = 'ci' AND object_id IN :ids"
+                f" AND occurred_at {condition} :at GROUP BY object_id) AND {value} IS NOT NULL"
+            ).bindparams(ids),
+            {"ids": [str(ci_id) for ci_id in ci_ids], "at": as_of},
+        )
+        found |= dict(rows.all())
+    return found
 
 
 def history(session: Session, ci_id: int, cursor: int | None, limit: int) -> dict:

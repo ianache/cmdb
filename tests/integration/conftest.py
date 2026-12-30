@@ -102,7 +102,7 @@ def catalog(api, tag):
             "name": "rel",
             "description": "rel",
             "roles": [
-                {"role_slot": slot, "allowed_ci_type_id": t, "name": f"role {slot}", "description": "role"}
+                {"role_slot": slot, "allowed_ci_type_ids": [t], "name": f"role {slot}", "description": "role"}
                 for slot, t in enumerate(types, start=1)
             ],
         },

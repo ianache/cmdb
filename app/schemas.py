@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -21,6 +22,7 @@ def utc_now() -> datetime:
 
 UtcDateTime = Annotated[datetime, AfterValidator(to_utc_naive)]
 Id = Annotated[int, Field(gt=0)]
+MAX_INT = 2**31 - 1
 Code = Annotated[str, Field(min_length=1, max_length=64)]
 LongText = Annotated[str, Field(max_length=16000)]  # fits a TEXT column even with 4-byte characters
 
@@ -33,6 +35,7 @@ class CiTypeInput(Strict):
     code: Code
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    is_service: bool = Field(default=False, description="Its CIs can have offerings and show up as impacted services")
 
 
 # Each list is also a CHECK in the database: changing one takes a migration.
@@ -42,6 +45,8 @@ Criticality = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 Classification = Literal["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
 ResponsibleRole = Literal["OWNER", "CUSTODIAN", "SUPPORT"]
 PartyKind = Literal["PERSON", "TEAM"]
+ImpactDirection = Literal["BOTH", "TO_SLOT_1", "TO_SLOT_2"]
+OfferingStatus = Literal["DRAFT", "PUBLISHED", "RETIRED"]
 
 
 class CiAttributes(Strict):
@@ -106,9 +111,28 @@ class CloseResponsibleRequest(Strict):
     thru_date: UtcDateTime | None = None  # now
 
 
+class OfferingInput(Strict):
+    service_ci_id: Id
+    code: Code
+    name: str = Field(min_length=1, max_length=200)
+    description: LongText | None = None
+    availability_target: Decimal = Field(gt=0, le=100, decimal_places=3, description="Percentage")
+    support_hours: str = Field(min_length=1, max_length=200)
+    resolution_minutes: int = Field(gt=0, le=MAX_INT)
+
+
+class OfferingPatch(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: LongText | None = None
+    availability_target: Decimal | None = Field(default=None, gt=0, le=100, decimal_places=3)
+    support_hours: str | None = Field(default=None, min_length=1, max_length=200)
+    resolution_minutes: int | None = Field(default=None, gt=0, le=MAX_INT)
+    status: OfferingStatus | None = None
+
+
 class RelRoleTypeInput(Strict):
     role_slot: int
-    allowed_ci_type_id: Id
+    allowed_ci_type_ids: list[Id] = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(max_length=500)
 
@@ -117,7 +141,18 @@ class RelTypeInput(Strict):
     code: Code
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(max_length=500)
+    impact_direction: ImpactDirection = Field(default="BOTH", description="The role that a change in the other reaches")
     roles: list[RelRoleTypeInput] = Field(default_factory=list)  # arity is a domain rule, checked in the service
+
+
+class RoleTypesInput(Strict):
+    role_slot: Literal[1, 2]
+    add_ci_type_ids: list[Id] = Field(min_length=1, max_length=100)
+
+
+class RelTypePatch(Strict):
+    impact_direction: ImpactDirection | None = None
+    roles: list[RoleTypesInput] = Field(default_factory=list, max_length=2)
 
 
 class RelRoleInput(Strict):
