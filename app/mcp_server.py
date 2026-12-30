@@ -1,6 +1,12 @@
-"""MCP tools. Same services and write path as the REST API."""
+"""MCP tools. Same services and write path as the REST API.
+
+The server is a local process with its own database access, so it acts under one identity, set in
+MCP_ACTOR and MCP_ROLES by whoever configures it.
+"""
 import functools
+import sys
 import time
+from contextvars import ContextVar
 from typing import Annotated
 from uuid import UUID
 
@@ -9,9 +15,11 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
 from pydantic import Field
 
-from app.db.session import SessionLocal
+from app.config import ConfigError, required
+from app.db.session import ReadSession
 from app.db.tx import idempotent_write
-from app.domain.exceptions import DomainError
+from app.domain.context import ROLES, Permission, Principal, WriteContext
+from app.domain.exceptions import DomainError, ForbiddenError
 from app.observability import log_call, new_request_id
 from app.schemas import (
     CreateRelRequest,
@@ -26,6 +34,23 @@ from app.services.impact_service import analyze_ci_impact
 mcp = FastMCP("cmdb-traceability", mask_error_details=True)
 
 IdempotencyKey = Annotated[str, Field(min_length=8, max_length=128)]
+Reason = Annotated[str | None, Field(max_length=500, description="Why the change is made; kept in the audit trail")]
+
+identity: Principal | None = None
+_request_id: ContextVar[str] = ContextVar("mcp_request_id")
+
+
+def load_identity() -> Principal:
+    name = required("MCP_ACTOR")
+    if len(name) > 200:
+        raise ConfigError("MCP_ACTOR is too long: at most 200 characters")
+    roles = frozenset(r.strip() for r in required("MCP_ROLES").split(",") if r.strip())
+    if not roles:
+        raise ConfigError(f"MCP_ROLES is empty. Use {', '.join(ROLES)}")
+    if unknown := roles - ROLES.keys():
+        raise ConfigError(f"MCP_ROLES has unknown roles: {', '.join(sorted(unknown))}. Use {', '.join(ROLES)}")
+    # The prefix keeps a server from passing for the user of a token.
+    return Principal(f"mcp:{name}", name, roles)
 
 
 def _error_code(exc: BaseException) -> str:
@@ -45,82 +70,98 @@ class CallLog(Middleware):
 
     async def on_call_tool(self, context, call_next):
         request_id, started, error_code = new_request_id(), time.perf_counter(), None
+        _request_id.set(request_id)
         try:
             return await call_next(context)
         except Exception as exc:
             error_code = _error_code(exc)
             raise
         finally:
-            log_call(request_id=request_id, started=started, error_code=error_code, tool=context.message.name)
+            log_call(
+                request_id=request_id, started=started, error_code=error_code,
+                actor=identity and identity.subject, tool=context.message.name,
+            )
 
 
 mcp.add_middleware(CallLog())
 
 
-def tool(function):
-    """Register a tool that reports domain errors with their code."""
+def tool(permission: Permission):
+    """Register a tool that needs `permission` and reports domain errors with their code."""
 
-    @functools.wraps(function)
-    def wrapper(*args, **kwargs):
-        try:
-            return function(*args, **kwargs)
-        except DomainError as exc:
-            retry = " (retryable=true)" if exc.retryable else ""
-            raise ToolError(f"{exc.code}: {exc}{retry}") from exc
+    def register(function):
+        @functools.wraps(function)
+        def wrapper(*args, **kwargs):
+            try:
+                if identity is None or not identity.can(permission):
+                    raise ForbiddenError(f"This server's identity lacks the '{permission}' permission")
+                return function(*args, **kwargs)
+            except DomainError as exc:
+                retry = " (retryable=true)" if exc.retryable else ""
+                raise ToolError(f"{exc.code}: {exc}{retry}") from exc
 
-    return mcp.tool()(wrapper)
+        return mcp.tool()(wrapper)
+
+    return register
 
 
-def _write(operation, name: str, arguments: dict, key: str | None = None) -> dict:
-    return idempotent_write(operation, key=key, endpoint=f"MCP:{name}", payload=arguments)
+def _write(operation, name: str, arguments: dict, reason: str | None, key: str | None = None) -> dict:
+    context = WriteContext(identity, "MCP", _request_id.get(), reason)
+    return idempotent_write(operation, context=context, key=key, endpoint=f"MCP:{name}", payload=arguments)
 
 
-@tool
-def tool_create_rel_atomic(payload: CreateRelRequest, idempotency_key: IdempotencyKey) -> dict:
+@tool("write")
+def tool_create_rel_atomic(payload: CreateRelRequest, idempotency_key: IdempotencyKey, reason: Reason = None) -> dict:
     """Create a relation between two CIs, with both roles, in one transaction."""
     return _write(
         lambda s: rel_service.create_rel(s, payload),
-        "tool_create_rel_atomic", payload.model_dump(mode="json"), idempotency_key,
+        "tool_create_rel_atomic", payload.model_dump(mode="json"), reason, idempotency_key,
     )
 
 
-@tool
-def tool_supersede_rel(rel_guid: UUID, payload: SupersedeRelRequest, idempotency_key: IdempotencyKey) -> dict:
+@tool("write")
+def tool_supersede_rel(
+    rel_guid: UUID, payload: SupersedeRelRequest, idempotency_key: IdempotencyKey, reason: Reason = None
+) -> dict:
     """Close an open relation and create its successor in one transaction."""
     return _write(
         lambda s: rel_service.supersede_rel(s, str(rel_guid), payload),
-        "tool_supersede_rel", {"rel_guid": str(rel_guid)} | payload.model_dump(mode="json"), idempotency_key,
+        "tool_supersede_rel", {"rel_guid": str(rel_guid)} | payload.model_dump(mode="json"), reason, idempotency_key,
     )
 
 
-@tool
-def tool_link_functionality_edge(parent_id: int, child_id: int) -> dict:
+@tool("write")
+def tool_link_functionality_edge(parent_id: int, child_id: int, reason: Reason = None) -> dict:
     """Make child_id a sub-functionality of parent_id. Cycles are rejected."""
     return _write(
-        lambda s: functionality_service.link_edge(s, parent_id, child_id), "tool_link_functionality_edge", {}
+        lambda s: functionality_service.link_edge(s, parent_id, child_id), "tool_link_functionality_edge", {}, reason
     )
 
 
-@tool
-def tool_create_user_story(payload: UserStoryInput) -> dict:
+@tool("write")
+def tool_create_user_story(payload: UserStoryInput, reason: Reason = None) -> dict:
     """Create a user story of one functionality, with its acceptance criteria."""
-    return _write(lambda s: trace_service.create_user_story(s, payload), "tool_create_user_story", {})
+    return _write(lambda s: trace_service.create_user_story(s, payload), "tool_create_user_story", {}, reason)
 
 
-@tool
-def tool_register_test_case(payload: RegisterTestCaseRequest) -> dict:
+@tool("write")
+def tool_register_test_case(payload: RegisterTestCaseRequest, reason: Reason = None) -> dict:
     """Register a test case of a functionality, optionally traced to acceptance criteria."""
-    return _write(lambda s: trace_service.register_test_case(s, payload), "tool_register_test_case", {})
+    return _write(lambda s: trace_service.register_test_case(s, payload), "tool_register_test_case", {}, reason)
 
 
-@tool
+@tool("read")
 def tool_analyze_change_impact(ci_id: int, as_of: UtcDateTime | None = None, max_depth: int = 5) -> dict:
     """CIs, functionalities, stories, criteria and test cases affected by changing a CI."""
     if not 0 <= max_depth <= 20:
         raise ToolError("max_depth must be between 0 and 20")
-    with SessionLocal() as session:
+    with ReadSession() as session:
         return analyze_ci_impact(session, ci_id=ci_id, as_of=as_of, max_depth=max_depth)
 
 
 if __name__ == "__main__":
+    try:
+        identity = load_identity()
+    except ConfigError as exc:
+        sys.exit(str(exc))
     mcp.run()  # stdio

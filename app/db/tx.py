@@ -1,4 +1,4 @@
-"""Single entry point for writes: one transaction, lock retries and idempotency."""
+"""Single entry point for writes: one transaction, audit, lock retries and idempotency."""
 import hashlib
 import json
 import time
@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
+from app.domain.context import WriteContext
 from app.domain.exceptions import (
     ConcurrencyDeadlockError,
     DuplicateKeyError,
@@ -50,12 +51,27 @@ def run_write(operation: Operation, session_factory=SessionLocal, max_attempts: 
 
 
 def idempotent_write(
-    operation: Operation, *, key: str | None, endpoint: str, payload: dict, status_code: int = 201
+    operation: Operation,
+    *,
+    context: WriteContext,
+    key: str | None,
+    endpoint: str,
+    payload: dict,
+    status_code: int = 201,
 ) -> dict:
     """Run `operation` once per (key, endpoint); repeats get the stored response."""
+
+    def audited(session: Session) -> dict:
+        session.info["write_context"] = context
+        result = operation(session)
+        if not session.info.get("audit_events"):
+            raise RuntimeError(f"{endpoint} wrote without leaving an audit event")
+        return result
+
     if key is None:
-        return run_write(operation)
-    request_hash = payload_hash(payload)
+        return run_write(audited)
+    # The actor is part of the request, so nobody gets the answer to someone else's.
+    request_hash = payload_hash({"actor": context.principal.subject, "payload": payload})
     ids = {"k": key, "e": endpoint}
 
     def guarded(session: Session) -> dict:
@@ -80,7 +96,7 @@ def idempotent_write(
             stored = cached["response_json"]
             return json.loads(stored) if isinstance(stored, str) else stored
 
-        result = operation(session)
+        result = audited(session)
         session.execute(
             text(
                 "UPDATE idempotency_key SET response_json = CAST(:r AS JSON)"

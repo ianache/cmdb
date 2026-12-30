@@ -16,6 +16,9 @@ jobs:
 
   integration-tests:
     runs-on: ubuntu-latest
+    env:  # accounts of a database that lives as long as this job
+      DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
+      MIGRATION_DATABASE_URL: mysql+pymysql://root:root_dev_password@127.0.0.1:3306/cmdb_traceability
     services:
       mysql:
         image: mysql:8.0.40
@@ -26,7 +29,7 @@ jobs:
           MYSQL_PASSWORD: cmdb_app_password
         ports: ["3306:3306"]
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -uroot -proot_dev_password"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_dev_password"
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v7
@@ -36,20 +39,16 @@ jobs:
           mysql -h 127.0.0.1 -uroot -proot_dev_password cmdb_traceability < db/migrations/V1__init_cmdb_traceability.sql
           uv run --locked alembic stamp 0001
           uv run --locked alembic upgrade head
-        env:
-          DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
       - name: Downgrade to empty and upgrade again
         run: |
           uv run --locked alembic downgrade base
           uv run --locked alembic upgrade head
-        env:
-          DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
       - name: Apply seed twice (must be idempotent)
         run: |
           for i in 1 2; do
             mysql -h 127.0.0.1 -uroot -proot_dev_password --default-character-set=utf8mb4 cmdb_traceability < db/seed/V2__seed_catalogs_and_examples.sql
           done
+      - name: Limit the account the application runs with
+        run: uv run --locked python -m app.db.grants cmdb_app
       - name: Run pytest
-        env:
-          DATABASE_URL: mysql+pymysql://cmdb_app:cmdb_app_password@127.0.0.1:3306/cmdb_traceability
         run: uv run --locked pytest -v tests/integration

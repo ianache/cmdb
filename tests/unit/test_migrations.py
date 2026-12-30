@@ -14,6 +14,7 @@ RELEASED = {
     "db/alembic/versions/0002_ci_type_active_flag.py": "4f75ba42af10fbd97b282219859e3544f1f8d7fc53b3870914ad9fc59a135bc3",
     "db/alembic/versions/0003_dag_lock.py": "e15a6cd94ed8a65b6d2ab361c2f75fc96dfe04b7992dfc4438072ec7a0a68068",
     "db/alembic/versions/0004_case_sensitive_idempotency_key.py": "135907c4234d88c736135038d2997855198dde9823eaab827ffdb9c5db1454ba",
+    "db/alembic/versions/0005_audit_event.py": "22666fe8da90d02c92e90aecdc0679c297f89d298b7ef88ea94c00bdf4a25eea",
 }
 
 
@@ -26,5 +27,5 @@ def test_released_migrations_are_unchanged():
 def test_history_is_linear_with_one_head():
     scripts = ScriptDirectory.from_config(Config(ROOT / "alembic.ini"))
     revisions = [r.revision for r in scripts.walk_revisions()]
-    assert revisions == ["0004", "0003", "0002", "0001"]
+    assert revisions == ["0005", "0004", "0003", "0002", "0001"]
     assert len(scripts.get_heads()) == 1

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.exceptions import DagCycleDetectedError
 from app.schemas import FunctionalityInput
+from app.services.audit_service import record
 from app.services.common import insert, require_row
 
 
@@ -15,7 +16,9 @@ def create_functionality(session: Session, payload: FunctionalityInput) -> dict:
         " VALUES (:code, :name, :description, :anchor_ci_id)",
         **payload.model_dump(),
     )
-    return {"id": new_id} | payload.model_dump()
+    created = {"id": new_id} | payload.model_dump()
+    record(session, "create", "functionality", new_id, after=created)
+    return created
 
 
 def _walk(session: Session, functionality_id: int, direction: str) -> list[dict]:
@@ -61,4 +64,6 @@ def link_edge(session: Session, parent_id: int, child_id: int) -> dict:
         "INSERT INTO functionality_edge (parent_functionality_id, child_functionality_id) VALUES (:p, :c)",
         p=parent_id, c=child_id,
     )
-    return {"parent_functionality_id": parent_id, "child_functionality_id": child_id}
+    edge = {"parent_functionality_id": parent_id, "child_functionality_id": child_id}
+    record(session, "link_child", "functionality", parent_id, after=edge)
+    return edge

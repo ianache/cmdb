@@ -12,9 +12,14 @@ def error_detail(exc: DomainError) -> dict:
     return detail
 
 
-async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+def domain_error_response(request: Request, exc: DomainError) -> JSONResponse:
     request.state.error_code = exc.code
-    return JSONResponse(status_code=exc.http_status, content={"detail": error_detail(exc)})
+    headers = {"WWW-Authenticate": "Bearer"} if exc.http_status == 401 else None
+    return JSONResponse(status_code=exc.http_status, content={"detail": error_detail(exc)}, headers=headers)
+
+
+async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+    return domain_error_response(request, exc)
 
 
 def _printable(value) -> str:

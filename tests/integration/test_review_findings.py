@@ -6,7 +6,6 @@ from fastmcp.exceptions import ToolError
 
 from .conftest import error_code, rel_payload
 from .test_mcp_tools import call
-from .test_observability import logs  # noqa: F401  (fixture)
 
 
 @pytest.mark.parametrize("key", ["x" * 210, "short"])
@@ -51,7 +50,7 @@ def test_rel_type_without_roles_is_an_arity_violation(api, tag):
     assert (response.status_code, error_code(response)) == (422, "DOMAIN_ARITY_VIOLATION")
 
 
-def test_invalid_input_is_422_and_logged(api, logs):  # noqa: F811
+def test_invalid_input_is_422_and_logged(api, logs):
     response = api.client.post(
         "/api/v1/ci-types", content=b'{"code": "\\ud800x", "name": 5}', headers={"content-type": "application/json"}
     )
@@ -60,7 +59,7 @@ def test_invalid_input_is_422_and_logged(api, logs):  # noqa: F811
 
 
 @pytest.mark.parametrize("arguments", [{"ci_id": "abc"}, {}])
-def test_rejected_mcp_arguments_are_logged(logs, arguments):  # noqa: F811
+def test_rejected_mcp_arguments_are_logged(logs, arguments):
     with pytest.raises(ToolError):
         call("tool_analyze_change_impact", arguments)
     entry = logs[-1]

@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-from .conftest import Api, error_code, rel_payload, roles, supersede_payload
+from .conftest import error_code, rel_payload, roles, supersede_payload
 
 
 def rels(api, catalog, **params):
@@ -43,10 +43,10 @@ def test_create_rel_rejects_overlap_but_allows_disjoint_periods(api, catalog):
     api.create("/rels", rel_payload(catalog, from_date="2026-03-01T00:00:00"))
 
 
-def test_concurrent_creates_leave_one_active_rel(catalog):
+def test_concurrent_creates_leave_one_active_rel(admin, catalog):
     payloads = [rel_payload(catalog) for _ in range(8)]
     with ThreadPoolExecutor(8) as pool:
-        codes = sorted(pool.map(lambda p: Api().post("/rels", p).status_code, payloads))
+        codes = sorted(pool.map(lambda p: admin().post("/rels", p).status_code, payloads))
     assert codes == [201] + [409] * 7
 
 
@@ -99,10 +99,10 @@ def test_supersede_errors_roll_back(api, catalog):
     assert [r["thru_date"] for r in rels(api, catalog)] == [None]
 
 
-def test_concurrent_supersede_has_a_single_winner(api, catalog):
+def test_concurrent_supersede_has_a_single_winner(admin, api, catalog):
     old = api.create("/rels", rel_payload(catalog))["guid"]
     payloads = [supersede_payload(catalog, effective=f"2026-0{m}-01T00:00:00") for m in (6, 7)]
     with ThreadPoolExecutor(2) as pool:
-        codes = sorted(pool.map(lambda p: Api().post(f"/rels/{old}/supersede", p).status_code, payloads))
+        codes = sorted(pool.map(lambda p: admin().post(f"/rels/{old}/supersede", p).status_code, payloads))
     assert codes == [200, 409]
     assert len(rels(api, catalog, as_of="2026-12-01T00:00:00")) == 1

@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.exceptions import ArityViolationError
 from app.schemas import CiInput, CiPatch, CiTypeInput, RelTypeInput
+from app.services.audit_service import record
 from app.services.common import insert, require_row
 
 _CI_COLUMNS = "id, ci_type_id, external_key, name, status"
@@ -14,7 +15,9 @@ def create_ci_type(session: Session, payload: CiTypeInput) -> dict:
         "INSERT INTO ci_type (code, name, description) VALUES (:code, :name, :description)",
         **payload.model_dump(),
     )
-    return {"id": new_id} | payload.model_dump()
+    created = {"id": new_id} | payload.model_dump()
+    record(session, "create", "ci_type", new_id, after=created)
+    return created
 
 
 def list_ci_types(session: Session) -> list[dict]:
@@ -35,16 +38,21 @@ def create_ci(session: Session, payload: CiInput) -> dict:
         " VALUES (:ci_type_id, :external_key, :name, :status)",
         **payload.model_dump(),
     )
-    return {"id": new_id} | payload.model_dump()
+    created = {"id": new_id} | payload.model_dump()
+    record(session, "create", "ci", new_id, after=created)
+    return created
 
 
 def update_ci(session: Session, ci_id: int, payload: CiPatch) -> dict:
     require_row(session, "ci", ci_id, lock=True)
+    before = get_ci(session, ci_id)
     session.execute(
         text("UPDATE ci SET name = COALESCE(:name, name), status = COALESCE(:status, status) WHERE id = :id"),
         payload.model_dump() | {"id": ci_id},
     )
-    return get_ci(session, ci_id)
+    after = get_ci(session, ci_id)
+    record(session, "update", "ci", ci_id, before, after)
+    return after
 
 
 def create_rel_type(session: Session, payload: RelTypeInput) -> dict:
@@ -67,7 +75,9 @@ def create_rel_type(session: Session, payload: RelTypeInput) -> dict:
             **role.model_dump(),
         )
         roles.append({"id": role_id} | role.model_dump())
-    return {"id": rel_type_id} | fields | {"roles": roles}
+    created = {"id": rel_type_id} | fields | {"roles": roles}
+    record(session, "create", "rel_type", rel_type_id, after=created)
+    return created
 
 
 def list_rel_types(session: Session) -> list[dict]:

@@ -1,24 +1,6 @@
-import json
-import logging
-
 import pytest
 
 from .test_mcp_tools import call
-
-
-@pytest.fixture
-def logs():
-    records = []
-
-    class Collect(logging.Handler):
-        def emit(self, record):
-            records.append(json.loads(record.getMessage()))
-
-    handler = Collect()
-    logger = logging.getLogger("cmdb")
-    logger.addHandler(handler)
-    yield records
-    logger.removeHandler(handler)
 
 
 def test_response_carries_request_id_and_log_has_fields(api, logs):
