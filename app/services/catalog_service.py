@@ -45,8 +45,8 @@ def create_rel_type(session: Session, payload: RelTypeInput) -> dict:
         raise ArityViolationError("A rel_type needs exactly the role slots 1 and 2")
     rel_type_id = insert(
         session,
-        "INSERT INTO rel_type (code, name, description, impact_direction)"
-        " VALUES (:code, :name, :description, :impact_direction)",
+        "INSERT INTO rel_type (code, name, description, impact_direction, handles_data)"
+        " VALUES (:code, :name, :description, :impact_direction, :handles_data)",
         **payload.model_dump(exclude={"roles"}),
     )
     for role in payload.roles:
@@ -88,12 +88,12 @@ def _rel_types(session: Session, rel_type_id: int | None = None) -> list[dict]:
     """The active ones, or the one asked for."""
     rows = session.execute(
         text(
-            "SELECT id, code, name, description, impact_direction FROM rel_type"
+            "SELECT id, code, name, description, impact_direction, handles_data FROM rel_type"
             " WHERE IF(:id IS NULL, is_active = 1, id = :id) ORDER BY code"
         ),
         {"id": rel_type_id},
     ).mappings()
-    by_id = {row["id"]: dict(row) | {"roles": []} for row in rows}
+    by_id = {row["id"]: dict(row) | {"handles_data": bool(row["handles_data"]), "roles": []} for row in rows}
     roles = session.execute(
         text(
             "SELECT r.id, r.rel_type_id, r.role_slot, r.name, r.description, a.ci_type_id"

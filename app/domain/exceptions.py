@@ -47,6 +47,11 @@ class PartyInUseError(DomainError):
     http_status = 409
 
 
+class PartyKindError(DomainError):
+    code = "DOMAIN_PARTY_KIND"
+    http_status = 409
+
+
 class PartyInactiveError(DomainError):
     code = "DOMAIN_PARTY_INACTIVE"
     http_status = 409

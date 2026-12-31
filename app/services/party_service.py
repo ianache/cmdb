@@ -1,4 +1,4 @@
-"""People and teams, and what they answer for. One holder per role and CI at a time.
+"""People, teams and suppliers, and what they answer for. One holder per role and CI at a time.
 
 A period includes its first instant and not its last, so there is exactly one holder at the moment
 of a handover.
@@ -13,6 +13,7 @@ from app.domain.exceptions import (
     OwnerRequiredError,
     PartyInactiveError,
     PartyInUseError,
+    PartyKindError,
     TemporalOverlapError,
 )
 from app.schemas import CloseResponsibleRequest, PartyInput, PartyPatch, ResponsibleInput, utc_now
@@ -59,6 +60,15 @@ def update_party(session: Session, party_id: int, payload: PartyPatch) -> dict:
         ).scalar_one()
         if held:
             raise PartyInUseError(f"Still answers for CIs in {held} roles: hand them over first")
+        agreements = session.execute(
+            text(
+                "SELECT COUNT(*) FROM agreement"
+                " WHERE supplier_id = :id AND (end_date IS NULL OR end_date >= UTC_DATE())"
+            ),
+            {"id": party_id},
+        ).scalar_one()
+        if agreements:
+            raise PartyInUseError(f"Still has {agreements} agreements that have not ended")
     session.execute(text("UPDATE party SET name = :name, is_active = :is_active WHERE id = :id"), after)
     record(session, "update", "party", party_id, before, after)
     return after
@@ -103,6 +113,8 @@ def assign(session: Session, ci_id: int, payload: ResponsibleInput) -> dict:
     party = _party(session, payload.party_id, lock=True)
     if not party["is_active"]:
         raise PartyInactiveError(f"{party['name']} is not active")
+    if payload.role == "OWNER" and party["kind"] == "SUPPLIER":
+        raise PartyKindError("A supplier can support a CI or keep it, but its owner is a person or a team")
     start = _not_in_the_future(payload.from_date)
     last = _last(session, ci_id, payload.role)
     current = last if last and last["thru_date"] is None else None

@@ -1,5 +1,5 @@
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -45,9 +45,10 @@ Environment = Literal["PRODUCTION", "STAGING", "TEST", "DEVELOPMENT"]
 Criticality = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 Classification = Literal["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
 ResponsibleRole = Literal["OWNER", "CUSTODIAN", "SUPPORT"]
-PartyKind = Literal["PERSON", "TEAM"]
+PartyKind = Literal["PERSON", "TEAM", "SUPPLIER"]
 ImpactDirection = Literal["BOTH", "TO_SLOT_1", "TO_SLOT_2"]
 OfferingStatus = Literal["DRAFT", "PUBLISHED", "RETIRED"]
+FindingStatus = Literal["OPEN", "ACCEPTED", "FIXED", "FALSE_POSITIVE"]
 
 
 class CiAttributes(Strict):
@@ -71,16 +72,9 @@ class CiPatch(CiAttributes):
     status: Stage | None = None
 
 
-class CiCriteria(Strict):
-    q: str | None = Field(default=None, min_length=1, max_length=200, description="Text in the name or external key")
-    ci_type: Code | None = Field(default=None, description="Code of the CI type")
-    status: Stage | None = None
-    environment: Environment | None = None
-    criticality: Criticality | None = None
-    classification: Classification | None = None
-    party_id: Id | None = Field(default=None, description="Who currently answers for it, in any role")
+class _ByResponsible(Strict):
+    party_id: Id | None = Field(default=None, description="Who currently answers for the CI, in any role")
     responsible_role: ResponsibleRole | None = Field(default=None, description="Narrows party_id to one role")
-    incomplete: bool | None = Field(default=None, description="Only CIs with, or without, missing information")
 
     @model_validator(mode="after")
     def _role_needs_party(self):
@@ -89,8 +83,26 @@ class CiCriteria(Strict):
         return self
 
 
+class CiCriteria(_ByResponsible):
+    q: str | None = Field(default=None, min_length=1, max_length=200, description="Text in the name or external key")
+    ci_type: Code | None = Field(default=None, description="Code of the CI type")
+    status: Stage | None = None
+    environment: Environment | None = None
+    criticality: Criticality | None = None
+    classification: Classification | None = None
+    incomplete: bool | None = Field(default=None, description="Only CIs with, or without, missing information")
+
+
 class CiFilters(CiCriteria):
     overdue: bool | None = Field(default=None, description="Only CIs in use whose verification is, or is not, overdue")
+    in_use: bool | None = Field(default=None, description="Only CIs in ACTIVE or MAINTENANCE, or in any other stage")
+    owned: bool | None = Field(default=None, description="Only CIs with, or without, an owner")
+    discrepant: bool | None = Field(default=None, description="Only CIs with, or without, open discrepancies")
+    covered: bool | None = Field(default=None, description="Only CIs with, or without, an agreement in force")
+    underclassified: bool | None = Field(
+        default=None, description="Only CIs whose classification is, or is not, below that of the data they handle"
+    )
+    agreement_id: Id | None = Field(default=None, description="Only the CIs in this agreement")
     cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
     limit: int = Field(default=50, ge=1, le=200)
 
@@ -147,6 +159,7 @@ class RelTypeInput(Strict):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(max_length=500)
     impact_direction: ImpactDirection = Field(default="BOTH", description="The role that a change in the other reaches")
+    handles_data: bool = Field(default=False, description="The CI in role 1 handles the data in role 2")
     roles: list[RelRoleTypeInput] = Field(default_factory=list)  # arity is a domain rule, checked in the service
 
 
@@ -357,3 +370,69 @@ class BaselineInput(Strict):
         if (self.ci_ids is None) == (self.filters is None):
             raise ValueError("Give either ci_ids or filters")
         return self
+
+
+class AgreementInput(Strict):
+    code: Code
+    name: str = Field(min_length=1, max_length=200)
+    supplier_id: Id
+    start_date: date
+    end_date: date | None = Field(default=None, description="Last day it is in force; indefinite if missing")
+
+
+class AgreementPatch(Strict):
+    """A field that is missing or null keeps its value."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class CoverInput(Strict):
+    ci_ids: list[Id] = Field(min_length=1, max_length=1000)
+
+
+class AgreementFilters(Strict):
+    status: Literal["UPCOMING", "ACTIVE", "EXPIRED"] | None = None
+    supplier_id: Id | None = None
+    ci_id: Id | None = Field(default=None, description="Only the ones that cover this CI")
+    expires_within_days: int | None = Field(default=None, ge=0, le=3650, description="From today; 0 is only today")
+    cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class FindingItem(Strict):
+    """The CI goes in ci_id or in ci_key. A missing reference or url says nothing about it."""
+
+    finding_key: str = Field(min_length=1, max_length=128, description="Its key in the source")
+    ci_id: Id | None = None
+    ci_key: str | None = Field(
+        default=None, min_length=1, max_length=128, description="Key of the CI in the source, or else its external_key"
+    )
+    title: str = Field(min_length=1, max_length=300)
+    severity: Criticality
+    status: FindingStatus
+    reference: str | None = Field(default=None, min_length=1, max_length=128, description="Such as a CVE")
+    url: str | None = Field(default=None, max_length=500, pattern="^https?://")
+
+    @model_validator(mode="after")
+    def _one_ci(self):
+        if (self.ci_id is None) == (self.ci_key is None):
+            raise ValueError("Give either ci_id or ci_key")
+        return self
+
+
+class FindingsInput(Strict):
+    items: list[FindingItem] = Field(min_length=1, max_length=1000)
+
+
+class FindingFilters(_ByResponsible):
+    open: bool | None = Field(default=True, description="Only the ones in OPEN, or in any other status")
+    ci_id: Id | None = None
+    severity: Criticality | None = None
+    source: Code | None = None
+    cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+IndicatorGroup = Literal["ci_type", "owner"]

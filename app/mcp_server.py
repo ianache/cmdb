@@ -24,20 +24,26 @@ from app.domain.context import ROLES, Permission, Principal, WriteContext
 from app.domain.exceptions import DomainError, ForbiddenError
 from app.observability import log_call, new_request_id
 from app.schemas import (
+    AgreementFilters,
     ChangeRef,
     CiFilters,
     CreateRelRequest,
     DiscrepancyFilters,
+    FindingFilters,
     Id,
+    IndicatorGroup,
     RegisterTestCaseRequest,
     SupersedeRelRequest,
     UserStoryInput,
     UtcDateTime,
 )
 from app.services import (
+    agreement_service,
     baseline_service,
     ci_service,
+    finding_service,
     functionality_service,
+    indicator_service,
     rel_service,
     trace_service,
     verification_service,
@@ -242,6 +248,27 @@ def tool_compare_baseline(baseline_id: Id, against: Id | None = None) -> dict:
     """CIs and relations added, removed and changed since a baseline, up to another one or up to now."""
     with ReadSession() as session:
         return baseline_service.compare(session, baseline_id, against)
+
+
+@tool("read")
+def tool_list_agreements(filters: AgreementFilters | None = None) -> dict:
+    """Agreements with suppliers, by status, supplier, CI covered or how soon they end."""
+    with ReadSession() as session:
+        return agreement_service.search(session, filters or AgreementFilters())
+
+
+@tool("read")
+def tool_list_findings(filters: FindingFilters | None = None) -> dict:
+    """Findings of external tools on CIs, such as vulnerabilities, by CI, who answers for it or severity."""
+    with ReadSession() as session:
+        return finding_service.search(session, filters or FindingFilters())
+
+
+@tool("read")
+def tool_get_indicators(group_by: IndicatorGroup | None = None) -> dict:
+    """How complete, accurate and current the information of the CIs in use is, with its formula."""
+    with ReadSession() as session:
+        return indicator_service.indicators(session, group_by)
 
 
 if __name__ == "__main__":

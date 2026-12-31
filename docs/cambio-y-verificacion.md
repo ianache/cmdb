@@ -21,7 +21,7 @@ curl -X PATCH -H "$auth" $api/change-policy --json \
 
 - Sin clave, la escritura responde `422 DOMAIN_CHANGE_REF_REQUIRED`.
 - Cuenta el CI antes y después del cambio: bajar su criticidad también la exige.
-- Alcanza a sus atributos, etapa, responsables, relaciones, ofertas, funcionalidades ancladas, cargas y discrepancias aceptadas. No alcanza al DAG de funcionalidades ni a la trazabilidad.
+- Alcanza a sus atributos, etapa, responsables, relaciones, ofertas, contratos que lo cubren, funcionalidades ancladas, cargas y discrepancias aceptadas. No alcanza al DAG de funcionalidades ni a la trazabilidad.
 - Un CI sin entorno o sin criticidad no la exige. `GET /cis?incomplete=true` lista los que tienen datos sin rellenar.
 
 **Emergencias.** Con `X-Change-Emergency: true` (`emergency` en MCP) la escritura se acepta sin clave y queda pendiente:
@@ -129,7 +129,7 @@ curl -H "$auth" $api/baselines/1/comparison              # con el estado actual
 curl -H "$auth" "$api/baselines/1/comparison?against=2"  # con otra foto
 ```
 
-El conjunto se elige con `filters`, los de [búsqueda](inventario.md#búsqueda) menos `overdue`, o con `ci_ids`; hasta 10 000 CIs. La respuesta separa altas (`added`), bajas (`removed`) y cambios (`changed`).
+El conjunto se elige con `filters`, los de [búsqueda](inventario.md#búsqueda) hasta `incomplete`, o con `ci_ids`; hasta 10 000 CIs. La respuesta separa altas (`added`), bajas (`removed`) y cambios (`changed`).
 
 - Un CI retirado cuenta como baja.
 - Contra el estado actual, un CI que ya no cumple el filtro aparece como cambio, no como baja.

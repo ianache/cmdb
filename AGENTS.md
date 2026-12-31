@@ -9,6 +9,8 @@
 - **Anclaje y DAG funcional:** `functionality.anchor_ci_id` representa el `belongs_to` de mayor composición; `functionality_edge` es un DAG reutilizable (sin ciclos en ninguna fecha). Ambos tienen periodos, que incluyen su inicio y no su fin; `anchor_ci_id` es siempre el actual.
 - **Cambio:** Toda escritura que afecte a un CI llama a `change_service.check` con su estado antes y después, con el CI bloqueado.
 - **Procedencia:** Los valores de un CI se escriben con `ci_service.write_ci` o `insert_ci`, que registran su fuente y cierran las discrepancias resueltas. El CI se bloquea antes que sus discrepancias.
+- **Datos:** Un activo de información es un CI; las relaciones con `rel_type.handles_data` dicen qué CIs lo tratan (rol 1).
+- **Indicadores y avisos:** Se calculan con las condiciones de `ci_service._FLAGS`, las mismas de `GET /cis`; no se guardan. El enlace de un indicador debe listar justo los CIs que lo bajan.
 - **Trazabilidad ágil/QA:** `user_story` -> exactamente 1 `functionality`; `acceptance_criteria` -> 1 `user_story`; `test_case` -> propiedad principal en `functionality` con trazabilidad opcional `N:M` a `acceptance_criteria`.
 - **Impacto:** Sigue `rel_type.impact_direction` y no atraviesa CIs retirados. Siempre derivado y deduplicado por `as_of` (sin persistir atajos de `impact_to` como fuente de verdad).
 

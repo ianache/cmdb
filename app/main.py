@@ -13,13 +13,16 @@ from app.api.errors import (
     validation_error_handler,
 )
 from app.api.v1 import (
+    agreements,
     audit,
     baselines,
     catalogs,
     changes,
     cis,
+    findings,
     functionalities,
     impact,
+    indicators,
     offerings,
     parties,
     rels,
@@ -41,7 +44,7 @@ app.add_exception_handler(DomainError, domain_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 for module in (
     catalogs, cis, parties, offerings, rels, functionalities, trace, impact, changes, sources, verifications, baselines,
-    audit,
+    agreements, findings, indicators, audit,
 ):
     app.include_router(module.router, dependencies=[Depends(require("read"))])
 

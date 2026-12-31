@@ -47,6 +47,12 @@ def update_ci(ci_id: int, payload: CiPatch, context: Editor, key: OptionalKey = 
     )
 
 
+@router.get("/cis/{ci_id}/information")
+def get_information(ci_id: int, db: Db):
+    """The data it handles now."""
+    return ci_service.information(db, ci_id)
+
+
 @router.get("/cis/{ci_id}/history")
 def get_history(
     ci_id: int,
