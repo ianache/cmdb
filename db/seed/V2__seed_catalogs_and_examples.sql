@@ -92,3 +92,34 @@ INSERT IGNORE INTO service_offering
     (service_ci_id, code, name, availability_target, support_hours, resolution_minutes, status)
   SELECT id, 'MOVILIDAD-ESTANDAR', 'Movilidad estándar', 99.5, 'Lunes a viernes, 8:00 a 18:00', 240, 'PUBLISHED'
   FROM ci WHERE external_key = 'srv-movilidad';
+
+
+-- Ejemplo: la base de datos guarda viajes de clientes y está cubierta por un contrato.
+-- Los tipos creados después de la migración se añaden al rol que trata los datos.
+INSERT IGNORE INTO rel_role_allowed_type (rel_role_type_id, ci_type_id)
+  SELECT rrt.id, c.id FROM rel_role_type rrt
+  JOIN rel_type t ON t.id = rrt.rel_type_id AND t.code = 'HANDLES_DATA' AND t.handles_data = 1
+  JOIN ci_type c ON c.code IN ('WEB_PORTAL', 'MICROSERVICE', 'DATABASE')
+  WHERE rrt.role_slot = 1;
+INSERT IGNORE INTO ci (ci_type_id, external_key, name, status, classification)
+  SELECT id, 'datos-viajes', 'Viajes de clientes', 'ACTIVE', 'CONFIDENTIAL' FROM ci_type WHERE code = 'INFORMATION_ASSET';
+INSERT IGNORE INTO ci_responsibility (ci_id, role, party_id, from_date)
+  SELECT c.id, 'OWNER', p.id, '2026-01-01' FROM ci c JOIN party p ON p.external_key = 'equipo-portal'
+  WHERE c.external_key = 'datos-viajes'
+    AND NOT EXISTS (SELECT 1 FROM ci_responsibility r WHERE r.ci_id = c.id AND r.role = 'OWNER');
+INSERT IGNORE INTO rel (guid, rel_type_id, from_date)
+  SELECT '00000000-0000-4000-8000-000000000005', id, '2026-01-01' FROM rel_type
+  WHERE code = 'HANDLES_DATA' AND handles_data = 1;
+INSERT IGNORE INTO rel_role (rel_id, rel_type_id, rel_role_type_id, ci_id, role_slot)
+  SELECT r.id, r.rel_type_id, rrt.id, c.id, rrt.role_slot
+  FROM rel r
+  JOIN rel_role_type rrt ON rrt.rel_type_id = r.rel_type_id
+  JOIN ci c ON c.external_key = IF(rrt.role_slot = 1, 'bd-kilometraje', 'datos-viajes')
+  WHERE r.guid = '00000000-0000-4000-8000-000000000005';
+INSERT IGNORE INTO party (kind, external_key, name) VALUES ('SUPPLIER', 'proveedor-bd', 'Proveedor de bases de datos');
+INSERT IGNORE INTO agreement (code, name, supplier_id, start_date)
+  SELECT 'CT-BD', 'Soporte de bases de datos', id, '2026-01-01' FROM party
+  WHERE external_key = 'proveedor-bd' AND kind = 'SUPPLIER';
+INSERT IGNORE INTO agreement_ci (agreement_id, ci_id, from_date)
+  SELECT a.id, c.id, '2026-01-01' FROM agreement a JOIN ci c ON c.external_key = 'bd-kilometraje'
+  WHERE a.code = 'CT-BD' AND NOT EXISTS (SELECT 1 FROM agreement_ci k WHERE k.agreement_id = a.id AND k.ci_id = c.id);

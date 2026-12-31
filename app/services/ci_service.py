@@ -11,7 +11,7 @@ from app.domain.exceptions import (
     NotFoundError,
     OwnerRequiredError,
 )
-from app.schemas import CiCriteria, CiFilters, CiInput, CiPatch, utc_now
+from app.schemas import CiCriteria, CiFilters, CiInput, CiPatch, IndicatorGroup, utc_now
 from app.services import change_service, provenance_service
 from app.services.audit_service import record
 from app.services.common import insert, require_row
@@ -39,9 +39,39 @@ _DAYS = "(SELECT days FROM verification_policy WHERE criticality = COALESCE({}, 
 _OVERDUE = f"""(c.status IN ('ACTIVE', 'MAINTENANCE')
     AND COALESCE({_LAST_VERIFIED} + INTERVAL {_DAYS.format('c.criticality')} DAY < :now, TRUE))"""
 _INCOMPLETE = " OR ".join(["o.id IS NULL", "c.description = ''", *(f"c.{name} IS NULL" for name in _ATTRIBUTES)])
+_LEVELS = ("PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED")
+_LEVEL = f"FIELD({{}}.classification, {', '.join(map(repr, _LEVELS))})"  # 0 without one
+# The data `d` that a CI handles at `:now`, retired or not.
+_DATA = """
+    FROM rel_role h
+    JOIN rel_type y ON y.id = h.rel_type_id AND y.handles_data = 1
+    JOIN rel l ON l.id = h.rel_id AND l.from_date <= :now AND (l.thru_date IS NULL OR l.thru_date > :now)
+    JOIN rel_role i ON i.rel_id = h.rel_id AND i.role_slot = 2
+    JOIN ci d ON d.id = i.ci_id
+    WHERE h.role_slot = 1 AND h.ci_id = {}
+"""
+_DATA_LEVEL = f"(SELECT MAX({_LEVEL.format('d')}) {_DATA.format('c.id')} AND d.status <> 'RETIRED')"
+# What each filter of a search looks for. All of them are true or false, never null.
+_FLAGS = {
+    "overdue": _OVERDUE,
+    "in_use": "c.status IN ('ACTIVE', 'MAINTENANCE')",
+    "owned": "o.id IS NOT NULL",
+    "discrepant": "EXISTS (SELECT 1 FROM discrepancy x WHERE x.ci_id = c.id AND x.resolved_at IS NULL)",
+    "covered": """EXISTS (
+        SELECT 1 FROM agreement_ci k JOIN agreement a ON a.id = k.agreement_id
+        WHERE k.ci_id = c.id AND k.thru_date IS NULL
+          AND a.start_date <= DATE(:now) AND (a.end_date IS NULL OR a.end_date >= DATE(:now)))""",
+    "underclassified": f"(c.status <> 'RETIRED' AND COALESCE({_DATA_LEVEL} > {_LEVEL.format('c')}, FALSE))",
+}
 
 
-def _view(state: dict, ci_type: str, owner: dict | None, verified: datetime | None, days: int, now: datetime) -> dict:
+def _rank(classification: str | None) -> int:
+    return _LEVELS.index(classification) + 1 if classification else 0
+
+
+def _view(
+    state: dict, ci_type: str, owner: dict | None, verified: datetime | None, days: int, data_level: int, now: datetime
+) -> dict:
     """A CI as callers see it, with what nobody has filled in yet."""
     view = {name: state.get(name) for name in FIELDS} | {"ci_type": ci_type, "owner": owner}
     deadline = verified + timedelta(days=days) if verified and view["status"] in OWNED_STAGES else None
@@ -50,19 +80,22 @@ def _view(state: dict, ci_type: str, owner: dict | None, verified: datetime | No
         "last_verified_at": verified and verified.isoformat(),
         "verify_by": deadline and deadline.isoformat(),
         "overdue": view["status"] in OWNED_STAGES and (deadline is None or deadline < now),
+        "data_classification": _LEVELS[data_level - 1] if data_level else None,
+        "underclassified": view["status"] != "RETIRED" and data_level > _rank(view["classification"]),
     }
 
 
 def _row_view(row, now: datetime) -> dict:
     owner = {"party_id": row["owner_id"], "name": row["owner_name"]} if row["owner_id"] else None
-    return _view(row, row["ci_type"], owner, row["last_verified_at"], row["days"], now)
+    return _view(row, row["ci_type"], owner, row["last_verified_at"], row["days"], row["data_level"] or 0, now)
 
 
 def _select(where: str) -> str:
     columns = ", ".join(f"c.{name}" for name in FIELDS)
     return (
         f"SELECT {columns}, t.code AS ci_type, p.id AS owner_id, p.name AS owner_name,"
-        f" {_LAST_VERIFIED} AS last_verified_at, {_DAYS.format('c.criticality')} AS days {_FROM} WHERE {where}"
+        f" {_LAST_VERIFIED} AS last_verified_at, {_DAYS.format('c.criticality')} AS days,"
+        f" {_DATA_LEVEL} AS data_level {_FROM} WHERE {where}"
     )
 
 
@@ -136,6 +169,15 @@ def _check_transition(session: Session, ci_id: int, current: str, stage: str) ->
         raise OwnerRequiredError("Assign an OWNER before making the CI active")
 
 
+def answered_by(role: str | None) -> str:
+    """The CI `c` has `:party` as a responsible, in any role or in `:role`."""
+    only = " AND r.role = :role" if role else ""
+    return (
+        "EXISTS (SELECT 1 FROM ci_responsibility r"
+        f" WHERE r.ci_id = c.id AND r.party_id = :party AND r.thru_date IS NULL{only})"
+    )
+
+
 def _where(filters: CiCriteria) -> tuple[list[str], dict]:
     where, values = ["TRUE"], {}
     for name in ("status", "environment", "criticality", "classification"):
@@ -150,11 +192,7 @@ def _where(filters: CiCriteria) -> tuple[list[str], dict]:
         literal = filters.q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         values["q"] = f"%{literal}%"
     if filters.party_id:
-        role = " AND r.role = :role" if filters.responsible_role else ""
-        where.append(
-            "EXISTS (SELECT 1 FROM ci_responsibility r"
-            f" WHERE r.ci_id = c.id AND r.party_id = :party AND r.thru_date IS NULL{role})"
-        )
+        where.append(answered_by(filters.responsible_role))
         values |= {"party": filters.party_id, "role": filters.responsible_role}
     if filters.incomplete is not None:
         where.append(f"({_INCOMPLETE})" if filters.incomplete else f"NOT ({_INCOMPLETE})")
@@ -172,8 +210,15 @@ def search_cis(session: Session, filters: CiFilters) -> dict:
     where, values = _where(filters)
     now = utc_now()
     values |= {"limit": filters.limit + 1, "now": now}
-    if filters.overdue is not None:
-        where.append(_OVERDUE if filters.overdue else f"NOT {_OVERDUE}")
+    for name, condition in _FLAGS.items():
+        if (wanted := getattr(filters, name)) is not None:
+            where.append(condition if wanted else f"NOT ({condition})")
+    if filters.agreement_id:
+        where.append(
+            "EXISTS (SELECT 1 FROM agreement_ci k"
+            " WHERE k.ci_id = c.id AND k.agreement_id = :agreement AND k.thru_date IS NULL)"
+        )
+        values["agreement"] = filters.agreement_id
     if filters.cursor:
         where.append("c.id > :cursor")
         values["cursor"] = filters.cursor
@@ -182,6 +227,33 @@ def search_cis(session: Session, filters: CiFilters) -> dict:
     more = len(items) > filters.limit
     items = items[:filters.limit]
     return {"items": items, "next_cursor": items[-1]["id"] if more else None}
+
+
+def information(session: Session, ci_id: int) -> list[dict]:
+    """The data that the CI handles now."""
+    require_row(session, "ci", ci_id)
+    rows = session.execute(
+        text(f"SELECT DISTINCT d.id, d.external_key, d.name, d.classification {_DATA.format(':ci')}"
+             " AND d.status <> 'RETIRED' ORDER BY d.id"),
+        {"ci": ci_id, "now": utc_now()},
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def quality_counts(session: Session, group_by: IndicatorGroup | None) -> list[dict]:
+    """How many CIs in use fail each check, with the conditions of a search."""
+    keys = {"ci_type": "t.code AS ci_type", "owner": "p.id AS owner_id, p.name AS owner_name"}
+    order = {"ci_type": "t.code", "owner": "p.id, p.name"}
+    # Checked: somebody has compared it with reality.
+    checked = f"{_FLAGS['discrepant']} OR EXISTS (SELECT 1 FROM ci_verification v WHERE v.ci_id = c.id)"
+    counts = {
+        "checked": checked, "incomplete": _INCOMPLETE, "discrepant": _FLAGS["discrepant"], "overdue": _OVERDUE,
+    }
+    columns = [f"CAST(COALESCE(SUM({sql}), 0) AS SIGNED) AS {name}" for name, sql in counts.items()]
+    columns = ", ".join([*([keys[group_by]] if group_by else []), "COUNT(*) AS in_use", *columns])
+    tail = f" GROUP BY {order[group_by]} ORDER BY {order[group_by]}" if group_by else ""
+    rows = session.execute(text(f"SELECT {columns} {_FROM} WHERE {_FLAGS['in_use']}{tail}"), {"now": utc_now()})
+    return [dict(row) for row in rows.mappings()]
 
 
 def _view_at(session: Session, ci_id: int, as_of: datetime) -> dict:
@@ -203,7 +275,22 @@ def _view_at(session: Session, ci_id: int, as_of: datetime) -> dict:
         ),
         {"id": ci_id, "at": as_of, "criticality": state.get("criticality")},
     ).one()
-    return _view(state, ci_type, dict(owner) if owner else None, verified, days, as_of)
+    level = _data_level_at(session, ci_id, as_of)
+    return _view(state, ci_type, dict(owner) if owner else None, verified, days, level, as_of)
+
+
+def _data_level_at(session: Session, ci_id: int, as_of: datetime) -> int:
+    """How the data was then. If that is not known, as it is now: a relation can be older than the record of it."""
+    levels = [0]
+    rows = session.execute(text(f"SELECT DISTINCT d.* {_DATA.format(':ci')}"), {"ci": ci_id, "now": as_of})
+    for row in rows.mappings().all():
+        try:
+            data = _state_at(session, dict(row), as_of)
+        except (NotFoundError, HistoryUnavailableError):
+            data = row
+        if data["status"] != "RETIRED":
+            levels.append(_rank(data.get("classification")))
+    return max(levels)
 
 
 def _state_at(session: Session, row: dict, as_of: datetime) -> dict:
@@ -255,7 +342,7 @@ def history(session: Session, ci_id: int, cursor: int | None, limit: int) -> dic
     rows = session.execute(
         text(
             "SELECT id, occurred_at, action, before_json, after_json, reason, change_ref FROM audit_event"
-            " WHERE object_type IN ('ci', 'ci_responsibility') AND object_id = :id"
+            " WHERE object_type IN ('ci', 'ci_responsibility', 'ci_agreement') AND object_id = :id"
             " AND (:cursor IS NULL OR id < :cursor) ORDER BY id DESC LIMIT :limit"
         ),
         {"id": str(ci_id), "cursor": cursor, "limit": limit + 1},

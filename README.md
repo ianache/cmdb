@@ -46,11 +46,13 @@ Todas las llamadas exigen un token OIDC y un rol, y cada escritura deja un event
 | Fuentes y cargas | `POST/GET /sources`, `PATCH /sources/{code}`, `POST /sources/{code}/loads`, `GET /cis/{id}/sources` |
 | Verificación | `GET/PATCH /verification-policy`, `POST/GET /cis/{id}/verifications`, `GET /discrepancies`, `POST /discrepancies/{id}/resolve` |
 | Líneas base | `POST/GET /baselines`, `GET /baselines/{id}`, `GET /baselines/{id}/comparison?against=` |
+| Contratos | `POST/GET /agreements`, `GET/PATCH /agreements/{id}`, `POST /agreements/{id}/cis`, `POST /agreements/{id}/cis/{ci_id}/close` |
+| Riesgo y calidad | `GET /cis/{id}/information`, `POST /sources/{code}/findings`, `GET /findings`, `GET /indicators?group_by=` |
 | Auditoría | `GET /audit-events?object_type=&object_id=&actor=&change_ref=&from=&to=&cursor=&limit=` |
 
 El contrato completo está en `/docs` con la API en marcha. `POST /rels` y `supersede` exigen `Idempotency-Key`; en el resto de escrituras es opcional. La cabecera opcional `X-Change-Reason` guarda el motivo de una escritura. Las fechas sin zona horaria se toman como UTC. Cada respuesta lleva `X-Request-ID` y cada llamada deja un log JSON.
 
-Las reglas de los CIs (atributos, responsables, etapas, búsqueda e historial) están en [docs/inventario.md](docs/inventario.md); los servicios, sus ofertas y el impacto, en [docs/servicios.md](docs/servicios.md); la referencia de cambio, las cargas, la verificación y las líneas base, en [docs/cambio-y-verificacion.md](docs/cambio-y-verificacion.md).
+Las reglas de los CIs (atributos, responsables, etapas, búsqueda e historial) están en [docs/inventario.md](docs/inventario.md); los servicios, sus ofertas y el impacto, en [docs/servicios.md](docs/servicios.md); la referencia de cambio, las cargas, la verificación y las líneas base, en [docs/cambio-y-verificacion.md](docs/cambio-y-verificacion.md); los contratos, los activos de información, las vulnerabilidades y los indicadores, en [docs/riesgo-y-calidad.md](docs/riesgo-y-calidad.md).
 
 La vigencia de las relaciones es inclusiva al consultar: en el instante exacto de un reemplazo aparecen la relación anterior y la nueva.
 
@@ -73,7 +75,7 @@ El workflow `ci` ejecuta las tres en cada push y en cada pull request.
 ## Alcance
 
 - [Análisis de brechas](docs/alcance/analisis-brechas.md) frente a ITIL 4, CSDM, ISO 20000 e ISO 27001.
-- [Alcance de los MVP](docs/alcance/alcance-mvp.md). Los MVP 1 a 4 están implementados.
+- [Alcance de los MVP](docs/alcance/alcance-mvp.md). Los cinco están implementados.
 
 ## Diagramas C4
 
