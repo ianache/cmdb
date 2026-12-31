@@ -57,6 +57,36 @@ class HistoryUnavailableError(DomainError):
     http_status = 409
 
 
+class ChangeRefRequiredError(DomainError):
+    code = "DOMAIN_CHANGE_REF_REQUIRED"
+    http_status = 422
+
+
+class AlreadyResolvedError(DomainError):
+    code = "DOMAIN_ALREADY_RESOLVED"
+    http_status = 409
+
+
+class NotAnAttributeError(DomainError):
+    code = "DOMAIN_NOT_AN_ATTRIBUTE"
+    http_status = 409
+
+
+class NothingDiffersError(DomainError):
+    code = "DOMAIN_NOTHING_DIFFERS"
+    http_status = 409
+
+
+class LoadRejectedError(DomainError):
+    code = "DOMAIN_LOAD_REJECTED"
+    http_status = 422
+
+
+class TooLargeError(DomainError):
+    code = "DOMAIN_TOO_LARGE"
+    http_status = 422
+
+
 class DagCycleDetectedError(DomainError):
     code = "DOMAIN_DAG_CYCLE_DETECTED"
     http_status = 409

@@ -6,7 +6,9 @@
 - **Integridad de roles:** En toda transacción de escritura, `ci.ci_type_id` debe estar en `rel_role_allowed_type` para su rol. A un rol se le añaden tipos, no se le quitan. `rel_role_type.allowed_ci_type_id` ya no se usa.
 - **Ciclo de vida del CI:** `ci.status` solo cambia por `ci_service.TRANSITIONS`; `ACTIVE` exige un `OWNER` vigente en `ci_responsibility` y no lo pierde. Toda escritura sobre responsables bloquea antes la fila del CI.
 - **Vigencia temporal:** `rel.guid` único; `from_date` obligatorio; `thru_date` nullable (`from_date <= thru_date`); `supersede_rel` debe bloquear con `FOR UPDATE` y operar en una sola TX.
-- **Anclaje y DAG funcional:** `functionality.anchor_ci_id` representa el `belongs_to` de mayor composición; `functionality_edge` es un DAG reutilizable (sin ciclos).
+- **Anclaje y DAG funcional:** `functionality.anchor_ci_id` representa el `belongs_to` de mayor composición; `functionality_edge` es un DAG reutilizable (sin ciclos en ninguna fecha). Ambos tienen periodos, que incluyen su inicio y no su fin; `anchor_ci_id` es siempre el actual.
+- **Cambio:** Toda escritura que afecte a un CI llama a `change_service.check` con su estado antes y después, con el CI bloqueado.
+- **Procedencia:** Los valores de un CI se escriben con `ci_service.write_ci` o `insert_ci`, que registran su fuente y cierran las discrepancias resueltas. El CI se bloquea antes que sus discrepancias.
 - **Trazabilidad ágil/QA:** `user_story` -> exactamente 1 `functionality`; `acceptance_criteria` -> 1 `user_story`; `test_case` -> propiedad principal en `functionality` con trazabilidad opcional `N:M` a `acceptance_criteria`.
 - **Impacto:** Sigue `rel_type.impact_direction` y no atraviesa CIs retirados. Siempre derivado y deduplicado por `as_of` (sin persistir atajos de `impact_to` como fuente de verdad).
 
@@ -23,4 +25,4 @@
 
 ## Base de datos
 - Todo cambio de esquema es una revisión nueva de Alembic (`uv run alembic revision -m "..."`). Nunca edites una publicada: ver `docs/database.md`.
-- `audit_event` solo admite inserciones.
+- `audit_event`, `ci_verification`, `baseline` y `baseline_item` solo admiten inserciones.

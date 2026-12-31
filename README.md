@@ -39,14 +39,18 @@ Todas las llamadas exigen un token OIDC y un rol, y cada escritura deja un event
 | CIs | `POST/GET /cis`, `GET/PATCH /cis/{id}`, `GET /cis/{id}/history`, `GET/POST /cis/{id}/responsibles`, `POST /cis/{id}/responsibles/{role}/close` |
 | Servicios | `GET /service-catalog`, `POST/GET /offerings`, `PATCH /offerings/{id}` |
 | Relaciones | `POST/GET /rels`, `POST /rels/{guid}/close`, `POST /rels/{guid}/supersede` |
-| Funcionalidades | `POST /functionalities`, `POST /functionalities/{id}/edges`, `GET /functionalities/{id}/ancestors`, `/descendants`, `/test-cases` |
+| Funcionalidades | `POST /functionalities`, `PATCH /functionalities/{id}`, `POST /functionalities/{id}/edges`, `POST /functionalities/{id}/edges/{child_id}/close`, `GET /functionalities/{id}/ancestors`, `/descendants`, `/test-cases` |
 | Trazabilidad | `POST/GET /epics`, `POST /user-stories`, `GET /user-stories/{id}`, `POST /user-stories/{id}/acs`, `POST /test-cases` |
 | Impacto | `GET /impact/cis/{id}?as_of=&max_depth=` |
-| Auditoría | `GET /audit-events?object_type=&object_id=&actor=&from=&to=&cursor=&limit=` |
+| Cambios | `GET/PATCH /change-policy`, `GET /emergency-changes`, `POST /emergency-changes/{id}/regularize` |
+| Fuentes y cargas | `POST/GET /sources`, `PATCH /sources/{code}`, `POST /sources/{code}/loads`, `GET /cis/{id}/sources` |
+| Verificación | `GET/PATCH /verification-policy`, `POST/GET /cis/{id}/verifications`, `GET /discrepancies`, `POST /discrepancies/{id}/resolve` |
+| Líneas base | `POST/GET /baselines`, `GET /baselines/{id}`, `GET /baselines/{id}/comparison?against=` |
+| Auditoría | `GET /audit-events?object_type=&object_id=&actor=&change_ref=&from=&to=&cursor=&limit=` |
 
 El contrato completo está en `/docs` con la API en marcha. `POST /rels` y `supersede` exigen `Idempotency-Key`; en el resto de escrituras es opcional. La cabecera opcional `X-Change-Reason` guarda el motivo de una escritura. Las fechas sin zona horaria se toman como UTC. Cada respuesta lleva `X-Request-ID` y cada llamada deja un log JSON.
 
-Las reglas de los CIs (atributos, responsables, etapas, búsqueda e historial) están en [docs/inventario.md](docs/inventario.md); los servicios, sus ofertas y el impacto, en [docs/servicios.md](docs/servicios.md).
+Las reglas de los CIs (atributos, responsables, etapas, búsqueda e historial) están en [docs/inventario.md](docs/inventario.md); los servicios, sus ofertas y el impacto, en [docs/servicios.md](docs/servicios.md); la referencia de cambio, las cargas, la verificación y las líneas base, en [docs/cambio-y-verificacion.md](docs/cambio-y-verificacion.md).
 
 La vigencia de las relaciones es inclusiva al consultar: en el instante exacto de un reemplazo aparecen la relación anterior y la nueva.
 
@@ -69,7 +73,7 @@ El workflow `ci` ejecuta las tres en cada push y en cada pull request.
 ## Alcance
 
 - [Análisis de brechas](docs/alcance/analisis-brechas.md) frente a ITIL 4, CSDM, ISO 20000 e ISO 27001.
-- [Alcance de los MVP](docs/alcance/alcance-mvp.md). Los MVP 1, 2 y 3 están implementados.
+- [Alcance de los MVP](docs/alcance/alcance-mvp.md). Los MVP 1 a 4 están implementados.
 
 ## Diagramas C4
 

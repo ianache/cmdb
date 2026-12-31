@@ -50,6 +50,23 @@ def run_write(operation: Operation, session_factory=SessionLocal, max_attempts: 
             time.sleep(0.05 * 2 ** (attempt - 1))
 
 
+class _Rehearsal(Exception):
+    """Carries the result of a rehearsal out of the transaction, which rolls back."""
+
+
+def rehearse(operation: Operation, *, context: WriteContext) -> dict:
+    """Run `operation` for real and undo it, to tell what it would do."""
+
+    def undone(session: Session) -> dict:
+        session.info["write_context"] = context
+        raise _Rehearsal(operation(session))
+
+    try:
+        return run_write(undone)
+    except _Rehearsal as done:
+        return done.args[0]
+
+
 def idempotent_write(
     operation: Operation,
     *,

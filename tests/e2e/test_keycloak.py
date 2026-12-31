@@ -119,7 +119,7 @@ def test_the_same_token_works_in_the_mcp_server(tokens):
         async with mcp_client(tokens["dev-reader"]) as client:
             return await client.list_tools()
 
-    assert len(asyncio.run(tools())) == 7
+    assert len(asyncio.run(tools())) == 9
 
 
 def authorize(redirect_uri, **extra):

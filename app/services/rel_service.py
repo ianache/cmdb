@@ -19,6 +19,7 @@ from app.schemas import (
     SupersedeRelRequest,
     utc_now,
 )
+from app.services import change_service
 from app.services.audit_service import record
 from app.services.catalog_service import ALLOWED_TYPES
 from app.services.common import insert, require_row
@@ -32,14 +33,14 @@ def _validate_roles(session: Session, rel_type_id: int, roles: list[RelRoleInput
     require_row(session, "rel_type", rel_type_id)
 
     ci_ids = sorted(r.ci_id for r in roles)
-    ci_types = dict(
-        session.execute(
-            text("SELECT id, ci_type_id FROM ci WHERE id IN :ids ORDER BY id FOR UPDATE").bindparams(
-                bindparam("ids", expanding=True)
-            ),
-            {"ids": ci_ids},
-        ).all()
-    )
+    cis = session.execute(
+        text(
+            "SELECT id, ci_type_id, environment, criticality FROM ci WHERE id IN :ids ORDER BY id FOR UPDATE"
+        ).bindparams(bindparam("ids", expanding=True)),
+        {"ids": ci_ids},
+    ).mappings().all()
+    ci_types = {ci["id"]: ci["ci_type_id"] for ci in cis}
+    change_service.check(session, *cis)
     for role in roles:
         if role.ci_id not in ci_types:
             raise NotFoundError(f"ci id={role.ci_id} not found")
@@ -113,6 +114,15 @@ def _lock_open_rel(session: Session, guid: str) -> dict:
         raise NotFoundError(f"rel guid={guid} not found")
     if row["thru_date"] is not None:
         raise TemporalOverlapError(f"rel guid={guid} is already closed")
+    # Locked too, so a baseline waits for the end of the relation.
+    cis = session.execute(
+        text(
+            "SELECT id, environment, criticality FROM ci WHERE id IN"
+            " (SELECT ci_id FROM rel_role WHERE rel_id = :id) ORDER BY id FOR UPDATE"
+        ),
+        {"id": row["id"]},
+    ).mappings().all()
+    change_service.check(session, *cis)
     return dict(row)
 
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.schemas import to_utc_naive, utc_now
 from app.services import ci_service, offering_service
 from app.services.common import require_row
+from app.services.functionality_service import ANCHORS_AT, EDGE_AT
 
 # From each CI to its peers, where the type of relation lets a change through.
 _NEXT = text("""
@@ -21,16 +22,22 @@ _NEXT = text("""
     ORDER BY this.ci_id, peer.ci_id
 """).bindparams(bindparam("ids", expanding=True))
 
-_FUNCTIONALITIES = text("""
-    WITH RECURSIVE func_dag (functionality_id) AS (
-      SELECT id FROM functionality WHERE anchor_ci_id IN :ids
+_FUNCTIONALITIES = text(f"""
+    WITH RECURSIVE anchors AS (SELECT * FROM {ANCHORS_AT} a),
+    func_dag (functionality_id) AS (
+      SELECT functionality_id FROM anchors WHERE ci_id IN :ids
       UNION
-      SELECT fe.parent_functionality_id
+      SELECT e.parent_functionality_id
       FROM func_dag d
-      JOIN functionality_edge fe ON fe.child_functionality_id = d.functionality_id
+      JOIN functionality_edge e ON e.child_functionality_id = d.functionality_id
+      WHERE {EDGE_AT}
     )
-    SELECT f.id AS functionality_id, f.code AS functionality_code, f.name AS functionality_name, f.anchor_ci_id
-    FROM func_dag d JOIN functionality f ON f.id = d.functionality_id ORDER BY f.code
+    SELECT f.id AS functionality_id, f.code AS functionality_code, f.name AS functionality_name,
+           a.ci_id AS anchor_ci_id
+    FROM func_dag d
+    JOIN functionality f ON f.id = d.functionality_id
+    LEFT JOIN anchors a ON a.functionality_id = f.id
+    ORDER BY f.code
 """).bindparams(bindparam("ids", expanding=True))
 
 
@@ -99,8 +106,11 @@ def analyze_ci_impact(
     max_depth: int = 5,
 ) -> dict:
     require_row(session, "ci", ci_id)
-    came_from = _walk(session, ci_id, to_utc_naive(as_of) if as_of else None, max_depth)
-    functionalities = session.execute(_FUNCTIONALITIES, {"ids": list(came_from)}).mappings().all()
+    as_of = to_utc_naive(as_of) if as_of else None
+    came_from = _walk(session, ci_id, as_of, max_depth)
+    functionalities = session.execute(
+        _FUNCTIONALITIES, {"ids": list(came_from), "at": as_of or utc_now()}
+    ).mappings().all()
 
     ids = [f["functionality_id"] for f in functionalities]
     stories = _ids_by_functionality(

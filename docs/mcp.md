@@ -72,12 +72,14 @@ Para consultar sin confirmación, permite solo las dos tools de lectura y deja q
 
 ## 4. Herramientas
 
-Todas usan las mismas reglas que la API REST. Los errores de dominio llegan como `CODIGO: mensaje` (por ejemplo `DOMAIN_TEMPORAL_OVERLAP: ...`). Las de escritura aceptan además `reason` (hasta 500 caracteres), que queda en la auditoría.
+Todas usan las mismas reglas que la API REST. Los errores de dominio llegan como `CODIGO: mensaje` (por ejemplo `DOMAIN_TEMPORAL_OVERLAP: ...`). Las de escritura aceptan además `reason` (hasta 500 caracteres), que queda en la auditoría, y `change_ref` y `emergency`, que algunos CIs exigen ([cambio-y-verificacion.md](cambio-y-verificacion.md#referencia-de-cambio)).
 
 | Tool | Qué hace | Argumentos |
 |---|---|---|
 | `tool_search_cis` | Busca CIs y devuelve sus identificadores. Solo lectura. | `filters` opcional: los de [inventario.md](inventario.md#búsqueda) |
 | `tool_analyze_change_impact` | CIs, servicios con sus ofertas, funcionalidades, historias, criterios y casos de prueba afectados por un CI. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (0 a 20; 5) |
+| `tool_list_discrepancies` | Diferencias entre la CMDB y una fuente o una verificación. Solo lectura. | `filters` opcional: `open` (por defecto, solo las abiertas), `ci_id`, `source` |
+| `tool_compare_baseline` | Altas, bajas y cambios desde una línea base. Solo lectura. | `baseline_id`; `against` opcional, otra línea base |
 | `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`); `idempotency_key` (8 a 128 caracteres) |
 | `tool_supersede_rel` | Cierra una relación abierta y crea su sucesora. | `rel_guid`, `payload`: `effective_date`, `new_guid`, `new_roles`; `idempotency_key` (8 a 128 caracteres) |
 | `tool_link_functionality_edge` | Añade una subfuncionalidad. Rechaza ciclos. | `parent_id`, `child_id` |

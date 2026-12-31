@@ -52,12 +52,34 @@ ROUTES = {
     ("POST", "/api/v1/test-cases"): WRITE,
     ("GET", "/api/v1/impact/cis/{ci_id}"): READ,
     ("GET", "/api/v1/audit-events"): AUDIT,
+    ("PATCH", "/api/v1/functionalities/{functionality_id}"): WRITE,
+    ("POST", "/api/v1/functionalities/{functionality_id}/edges/{child_id}/close"): WRITE,
+    ("GET", "/api/v1/change-policy"): READ,
+    ("PATCH", "/api/v1/change-policy"): CATALOG,
+    ("GET", "/api/v1/emergency-changes"): READ,
+    ("POST", "/api/v1/emergency-changes/{emergency_id}/regularize"): WRITE,
+    ("GET", "/api/v1/sources"): READ,
+    ("POST", "/api/v1/sources"): CATALOG,
+    ("PATCH", "/api/v1/sources/{code}"): CATALOG,
+    ("POST", "/api/v1/sources/{code}/loads"): WRITE,
+    ("GET", "/api/v1/cis/{ci_id}/sources"): READ,
+    ("GET", "/api/v1/verification-policy"): READ,
+    ("PATCH", "/api/v1/verification-policy"): CATALOG,
+    ("GET", "/api/v1/cis/{ci_id}/verifications"): READ,
+    ("POST", "/api/v1/cis/{ci_id}/verifications"): WRITE,
+    ("GET", "/api/v1/discrepancies"): READ,
+    ("POST", "/api/v1/discrepancies/{discrepancy_id}/resolve"): WRITE,
+    ("GET", "/api/v1/baselines"): READ,
+    ("POST", "/api/v1/baselines"): WRITE,
+    ("GET", "/api/v1/baselines/{baseline_id}"): READ,
+    ("GET", "/api/v1/baselines/{baseline_id}/comparison"): READ,
 }
 
 
 def url(path):
     guid = "00000000-0000-4000-8000-00000000dead"
-    for name in ("ci_id", "functionality_id", "user_story_id", "party_id", "rel_type_id", "offering_id"):
+    for name in ("ci_id", "functionality_id", "user_story_id", "party_id", "rel_type_id", "offering_id",
+                 "child_id", "emergency_id", "discrepancy_id", "baseline_id", "code"):
         path = path.replace(f"{{{name}}}", "999999999")
     return path.replace("{rel_guid}", guid).replace("{role}", "OWNER")
 

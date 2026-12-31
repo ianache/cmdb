@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.exceptions import InvalidTransitionError, NotAServiceError
 from app.schemas import OfferingInput, OfferingPatch, OfferingStatus
+from app.services import change_service
 from app.services.audit_service import record
 from app.services.common import insert, require_row
 
@@ -20,9 +21,10 @@ def _view(row) -> dict:
 
 
 def create_offering(session: Session, payload: OfferingInput) -> dict:
-    ci = require_row(session, "ci", payload.service_ci_id)
+    ci = require_row(session, "ci", payload.service_ci_id, lock=True)
     if not require_row(session, "ci_type", ci["ci_type_id"])["is_service"]:
         raise NotAServiceError(f"ci id={ci['id']} is not a service")
+    change_service.check(session, ci)
     fields = payload.model_dump()
     new_id = insert(
         session,
@@ -36,6 +38,7 @@ def create_offering(session: Session, payload: OfferingInput) -> dict:
 
 def update_offering(session: Session, offering_id: int, payload: OfferingPatch) -> dict:
     before = _view(require_row(session, "service_offering", offering_id, lock=True))
+    change_service.check_ids(session, before["service_ci_id"])
     changes = payload.model_dump(exclude_none=True)
     status = changes.get("status", before["status"])
     if status != before["status"] and status not in TRANSITIONS[before["status"]]:

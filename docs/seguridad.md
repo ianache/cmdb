@@ -57,7 +57,7 @@ docker compose up -d --wait
 
 El proveedor debe incluir en el token uno o varios de estos roles. Los demás se ignoran, y un token sin ninguno no puede ni consultar.
 
-| Rol | Consultar | Escribir CIs, ofertas, relaciones, funcionalidades y trazabilidad | Crear y configurar tipos de CI y de relación, personas y equipos | Leer la auditoría |
+| Rol | Consultar | Escribir CIs, ofertas, relaciones, funcionalidades, trazabilidad, cargas, verificaciones y líneas base | Crear y configurar tipos de CI y de relación, personas, equipos, fuentes y políticas | Leer la auditoría |
 |---|---|---|---|---|
 | `cmdb-reader` | Sí | | | |
 | `cmdb-editor` | Sí | Sí | | |
@@ -77,11 +77,12 @@ Solo `/docs`, `/redoc` y `/openapi.json` son públicos. Quitar un rol surte efec
 Cada escritura guarda un evento en `audit_event`, dentro de su misma transacción: quién (`actor`, el `sub` del token), cuándo, por qué canal (`REST` o `MCP`), sobre qué objeto, valores anteriores y nuevos, motivo y `request_id`, el mismo de los logs.
 
 - El motivo es opcional: cabecera `X-Change-Reason` en REST o argumento `reason` en MCP, hasta 500 caracteres.
+- La clave del cambio y si fue una emergencia también quedan en el evento: [cambio-y-verificacion.md](cambio-y-verificacion.md#referencia-de-cambio).
 - Reemplazar una relación deja dos eventos: el cierre de la anterior y el alta de la nueva.
 - Un reintento con la misma `Idempotency-Key` no repite el evento. Otro usuario no puede reutilizar esa clave; tampoco se reconocen las claves guardadas antes de la revisión 0005, que responden `409`.
 - Se consulta con `GET /api/v1/audit-events`, del más reciente al más antiguo; `next_cursor` da la página siguiente.
 
-La cuenta de la aplicación puede leer y añadir eventos, no cambiarlos ni borrarlos. La cuenta propietaria sí puede, así que guarda sus credenciales aparte.
+La cuenta de la aplicación puede leer y añadir eventos, verificaciones y líneas base, no cambiarlos ni borrarlos. La cuenta propietaria sí puede, así que guarda sus credenciales aparte.
 
 **Límites:** lo escrito antes de la revisión 0005, lo que se cargue directamente en la base (como `db/seed/`) y los tipos del modelo de servicios que crea la revisión 0011 no tienen evento. Las consultas y los intentos rechazados quedan solo en los logs.
 

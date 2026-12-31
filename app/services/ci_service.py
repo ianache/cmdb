@@ -1,6 +1,6 @@
 """Configuration items: attributes, life cycle, search and history."""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
@@ -11,7 +11,8 @@ from app.domain.exceptions import (
     NotFoundError,
     OwnerRequiredError,
 )
-from app.schemas import CiFilters, CiInput, CiPatch, utc_now
+from app.schemas import CiCriteria, CiFilters, CiInput, CiPatch, utc_now
+from app.services import change_service, provenance_service
 from app.services.audit_service import record
 from app.services.common import insert, require_row
 
@@ -25,65 +26,104 @@ TRANSITIONS = {
 OWNED_STAGES = {"ACTIVE", "MAINTENANCE"}  # stages a CI does not lose its owner in
 
 _ATTRIBUTES = ("description", "environment", "criticality", "classification")
-_FIELDS = ("id", "ci_type_id", "external_key", "name", "status", *_ATTRIBUTES)
+FIELDS = ("id", "ci_type_id", "external_key", "name", "status", *_ATTRIBUTES)
 _FROM = """
     FROM ci c
     JOIN ci_type t ON t.id = c.ci_type_id
     LEFT JOIN ci_responsibility o ON o.ci_id = c.id AND o.open_role = 'OWNER'
     LEFT JOIN party p ON p.id = o.party_id
 """
+_LAST_VERIFIED = "(SELECT MAX(v.verified_at) FROM ci_verification v WHERE v.ci_id = c.id AND v.verified_at <= :now)"
+# A CI without criticality gets the time of a LOW one.
+_DAYS = "(SELECT days FROM verification_policy WHERE criticality = COALESCE({}, 'LOW'))"
+_OVERDUE = f"""(c.status IN ('ACTIVE', 'MAINTENANCE')
+    AND COALESCE({_LAST_VERIFIED} + INTERVAL {_DAYS.format('c.criticality')} DAY < :now, TRUE))"""
 _INCOMPLETE = " OR ".join(["o.id IS NULL", "c.description = ''", *(f"c.{name} IS NULL" for name in _ATTRIBUTES)])
 
 
-def _view(state: dict, ci_type: str, owner: dict | None) -> dict:
+def _view(state: dict, ci_type: str, owner: dict | None, verified: datetime | None, days: int, now: datetime) -> dict:
     """A CI as callers see it, with what nobody has filled in yet."""
-    view = {name: state.get(name) for name in _FIELDS} | {"ci_type": ci_type, "owner": owner}
-    return view | {"missing": [name for name in (*_ATTRIBUTES, "owner") if not view[name]]}
+    view = {name: state.get(name) for name in FIELDS} | {"ci_type": ci_type, "owner": owner}
+    deadline = verified + timedelta(days=days) if verified and view["status"] in OWNED_STAGES else None
+    return view | {
+        "missing": [name for name in (*_ATTRIBUTES, "owner") if not view[name]],
+        "last_verified_at": verified and verified.isoformat(),
+        "verify_by": deadline and deadline.isoformat(),
+        "overdue": view["status"] in OWNED_STAGES and (deadline is None or deadline < now),
+    }
 
 
-def _row_view(row) -> dict:
+def _row_view(row, now: datetime) -> dict:
     owner = {"party_id": row["owner_id"], "name": row["owner_name"]} if row["owner_id"] else None
-    return _view(row, row["ci_type"], owner)
+    return _view(row, row["ci_type"], owner, row["last_verified_at"], row["days"], now)
 
 
 def _select(where: str) -> str:
-    columns = ", ".join(f"c.{name}" for name in _FIELDS)
-    return f"SELECT {columns}, t.code AS ci_type, p.id AS owner_id, p.name AS owner_name {_FROM} WHERE {where}"
+    columns = ", ".join(f"c.{name}" for name in FIELDS)
+    return (
+        f"SELECT {columns}, t.code AS ci_type, p.id AS owner_id, p.name AS owner_name,"
+        f" {_LAST_VERIFIED} AS last_verified_at, {_DAYS.format('c.criticality')} AS days {_FROM} WHERE {where}"
+    )
 
 
-def _stored(session: Session, ci_id: int, lock: bool = False) -> dict:
+def stored(session: Session, ci_id: int, lock: bool = False) -> dict:
     row = require_row(session, "ci", ci_id, lock=lock)
-    return {name: row[name] for name in _FIELDS}
+    return {name: row[name] for name in FIELDS}
 
 
 def get_ci(session: Session, ci_id: int, as_of: datetime | None = None) -> dict:
     if as_of is not None:
         return _view_at(session, ci_id, as_of)
-    row = session.execute(text(_select("c.id = :id")), {"id": ci_id}).mappings().first()
+    now = utc_now()
+    row = session.execute(text(_select("c.id = :id")), {"id": ci_id, "now": now}).mappings().first()
     if not row:
         raise NotFoundError(f"ci id={ci_id} not found")
-    return _row_view(row)
+    return _row_view(row, now)
 
 
 def create_ci(session: Session, payload: CiInput) -> dict:
     require_row(session, "ci_type", payload.ci_type_id)
-    fields = payload.model_dump()
+    return get_ci(session, insert_ci(session, payload.model_dump())["id"])
+
+
+def insert_ci(session: Session, fields: dict, source: dict | None = None) -> dict:
+    """`source` is the one that a load brings; without it, a person wrote the CI."""
     new_id = insert(
         session, f"INSERT INTO ci ({', '.join(fields)}) VALUES ({', '.join(f':{name}' for name in fields)})", **fields
     )
-    record(session, "create", "ci", new_id, after=_stored(session, new_id))
-    return get_ci(session, new_id)
+    created = stored(session, new_id)
+    change_service.check(session, created)
+    record(session, "create", "ci", new_id, after=created | _said_by(source))
+    if source:
+        values = {name: fields[name] for name in ("name", *_ATTRIBUTES) if fields.get(name)}
+        provenance_service.written(session, new_id, values, source["id"])
+    return created
+
+
+def write_ci(session: Session, before: dict, changes: dict, source: dict | None = None) -> None:
+    """`before` is the CI as stored, already locked."""
+    after = before | changes
+    change_service.check(session, before, after)
+    if changes:
+        assignments = ", ".join(f"{name} = :{name}" for name in changes)
+        session.execute(text(f"UPDATE ci SET {assignments} WHERE id = :id"), changes | {"id": before["id"]})
+    record(session, "update", "ci", before["id"], before, after | _said_by(source))
+    values = {name: value for name, value in changes.items() if name != "status" and value != before[name]}
+    provenance_service.written(
+        session, before["id"], values, source["id"] if source else provenance_service.manual_id(session)
+    )
+
+
+def _said_by(source: dict | None) -> dict:
+    return {"source": source["code"]} if source else {}
 
 
 def update_ci(session: Session, ci_id: int, payload: CiPatch) -> dict:
-    before = _stored(session, ci_id, lock=True)
+    before = stored(session, ci_id, lock=True)
     changes = payload.model_dump(exclude_none=True)
     if (stage := changes.get("status", before["status"])) != before["status"]:
         _check_transition(session, ci_id, before["status"], stage)
-    if changes:
-        assignments = ", ".join(f"{name} = :{name}" for name in changes)
-        session.execute(text(f"UPDATE ci SET {assignments} WHERE id = :id"), changes | {"id": ci_id})
-    record(session, "update", "ci", ci_id, before, before | changes)
+    write_ci(session, before, changes)
     return get_ci(session, ci_id)
 
 
@@ -96,9 +136,8 @@ def _check_transition(session: Session, ci_id: int, current: str, stage: str) ->
         raise OwnerRequiredError("Assign an OWNER before making the CI active")
 
 
-def search_cis(session: Session, filters: CiFilters) -> dict:
-    """By ascending id, so a page never repeats a CI."""
-    where, values = ["TRUE"], {"limit": filters.limit + 1}
+def _where(filters: CiCriteria) -> tuple[list[str], dict]:
+    where, values = ["TRUE"], {}
     for name in ("status", "environment", "criticality", "classification"):
         if value := getattr(filters, name):
             where.append(f"c.{name} = :{name}")
@@ -119,11 +158,27 @@ def search_cis(session: Session, filters: CiFilters) -> dict:
         values |= {"party": filters.party_id, "role": filters.responsible_role}
     if filters.incomplete is not None:
         where.append(f"({_INCOMPLETE})" if filters.incomplete else f"NOT ({_INCOMPLETE})")
+    return where, values
+
+
+def matching(session: Session, filters: CiCriteria, limit: int) -> list[int]:
+    where, values = _where(filters)
+    sql = f"SELECT c.id {_FROM} WHERE {' AND '.join(where)} ORDER BY c.id LIMIT :limit"
+    return list(session.execute(text(sql), values | {"limit": limit}).scalars())
+
+
+def search_cis(session: Session, filters: CiFilters) -> dict:
+    """By ascending id, so a page never repeats a CI."""
+    where, values = _where(filters)
+    now = utc_now()
+    values |= {"limit": filters.limit + 1, "now": now}
+    if filters.overdue is not None:
+        where.append(_OVERDUE if filters.overdue else f"NOT {_OVERDUE}")
     if filters.cursor:
         where.append("c.id > :cursor")
         values["cursor"] = filters.cursor
     sql = _select(" AND ".join(where)) + " ORDER BY c.id LIMIT :limit"
-    items = [_row_view(row) for row in session.execute(text(sql), values).mappings()]
+    items = [_row_view(row, now) for row in session.execute(text(sql), values).mappings()]
     more = len(items) > filters.limit
     items = items[:filters.limit]
     return {"items": items, "next_cursor": items[-1]["id"] if more else None}
@@ -140,7 +195,15 @@ def _view_at(session: Session, ci_id: int, as_of: datetime) -> dict:
         ),
         {"id": ci_id, "at": as_of},
     ).mappings().first()
-    return _view(_state_at(session, row, as_of), ci_type, dict(owner) if owner else None)
+    state = _state_at(session, row, as_of)
+    verified, days = session.execute(
+        text(
+            "SELECT (SELECT MAX(verified_at) FROM ci_verification WHERE ci_id = :id AND verified_at <= :at),"
+            f" {_DAYS.format(':criticality')}"
+        ),
+        {"id": ci_id, "at": as_of, "criticality": state.get("criticality")},
+    ).one()
+    return _view(state, ci_type, dict(owner) if owner else None, verified, days, as_of)
 
 
 def _state_at(session: Session, row: dict, as_of: datetime) -> dict:
@@ -191,7 +254,7 @@ def history(session: Session, ci_id: int, cursor: int | None, limit: int) -> dic
     require_row(session, "ci", ci_id)
     rows = session.execute(
         text(
-            "SELECT id, occurred_at, action, before_json, after_json, reason FROM audit_event"
+            "SELECT id, occurred_at, action, before_json, after_json, reason, change_ref FROM audit_event"
             " WHERE object_type IN ('ci', 'ci_responsibility') AND object_id = :id"
             " AND (:cursor IS NULL OR id < :cursor) ORDER BY id DESC LIMIT :limit"
         ),
@@ -199,17 +262,18 @@ def history(session: Session, ci_id: int, cursor: int | None, limit: int) -> dic
     ).mappings().all()
     items = [
         {
+            "source": json.loads(r["after_json"] or "{}").get("source"),
             "id": r["id"], "occurred_at": r["occurred_at"].isoformat(), "action": r["action"],
-            "changes": _changes(json.loads(r["before_json"] or "{}"), json.loads(r["after_json"] or "{}")),
-            "reason": r["reason"],
+            "changes": differences(json.loads(r["before_json"] or "{}"), json.loads(r["after_json"] or "{}")),
+            "reason": r["reason"], "change_ref": r["change_ref"],
         }
         for r in rows[:limit]
     ]
     return {"items": items, "next_cursor": items[-1]["id"] if len(rows) > limit else None}
 
 
-def _changes(before: dict, after: dict) -> dict:
+def differences(before: dict, after: dict) -> dict:
     return {
         name: {"from": before.get(name), "to": after.get(name)}
-        for name in after if name != "id" and before.get(name) != after.get(name)
+        for name in after if name not in ("id", "source") and before.get(name) != after.get(name)
     }
