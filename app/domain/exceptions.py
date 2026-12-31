@@ -37,6 +37,11 @@ class OwnerRequiredError(DomainError):
     http_status = 409
 
 
+class NotAServiceError(DomainError):
+    code = "DOMAIN_NOT_A_SERVICE"
+    http_status = 409
+
+
 class PartyInUseError(DomainError):
     code = "DOMAIN_PARTY_IN_USE"
     http_status = 409

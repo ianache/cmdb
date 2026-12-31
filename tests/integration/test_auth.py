@@ -30,6 +30,11 @@ ROUTES = {
     ("GET", "/api/v1/parties"): READ,
     ("POST", "/api/v1/parties"): CATALOG,
     ("PATCH", "/api/v1/parties/{party_id}"): CATALOG,
+    ("PATCH", "/api/v1/rel-types/{rel_type_id}"): CATALOG,
+    ("GET", "/api/v1/service-catalog"): READ,
+    ("GET", "/api/v1/offerings"): READ,
+    ("POST", "/api/v1/offerings"): WRITE,
+    ("PATCH", "/api/v1/offerings/{offering_id}"): WRITE,
     ("GET", "/api/v1/rels"): READ,
     ("POST", "/api/v1/rels"): WRITE,
     ("POST", "/api/v1/rels/{rel_guid}/close"): WRITE,
@@ -52,7 +57,7 @@ ROUTES = {
 
 def url(path):
     guid = "00000000-0000-4000-8000-00000000dead"
-    for name in ("ci_id", "functionality_id", "user_story_id", "party_id"):
+    for name in ("ci_id", "functionality_id", "user_story_id", "party_id", "rel_type_id", "offering_id"):
         path = path.replace(f"{{{name}}}", "999999999")
     return path.replace("{rel_guid}", guid).replace("{role}", "OWNER")
 

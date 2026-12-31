@@ -19,7 +19,8 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
                 rel = component "Relaciones" "Crea, cierra y reemplaza relaciones; valida tipos y vigencia." "app/services/rel_service.py"
                 func = component "Funcionalidades" "Anclaje a CIs y DAG sin ciclos." "app/services/functionality_service.py"
                 trace = component "Trazabilidad" "Épicas, historias, criterios y casos de prueba." "app/services/trace_service.py"
-                impact = component "Impacto" "Recorre relaciones vigentes y el DAG." "app/services/impact_service.py"
+                offering = component "Servicios y ofertas" "Ofertas de los servicios y su catálogo." "app/services/offering_service.py"
+                impact = component "Impacto" "Recorre relaciones vigentes, según su dirección, y el DAG." "app/services/impact_service.py"
                 audit = component "Auditoría" "Registra quién, qué y por qué de cada escritura, y lo consulta." "app/services/audit_service.py"
             }
             mcp = container "Servidor MCP" "Expone tools para agentes de IA." "Python, FastMCP" {
@@ -30,6 +31,7 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
                 func = component "Funcionalidades" "Mismo módulo que usa la API." "app/services/functionality_service.py"
                 ci = component "CIs" "Mismo módulo que usa la API." "app/services/ci_service.py"
                 trace = component "Trazabilidad" "Mismo módulo que usa la API." "app/services/trace_service.py"
+                offering = component "Servicios y ofertas" "Mismo módulo que usa la API." "app/services/offering_service.py"
                 impact = component "Impacto" "Mismo módulo que usa la API." "app/services/impact_service.py"
                 audit = component "Auditoría" "Mismo módulo que usa la API." "app/services/audit_service.py"
             }
@@ -54,6 +56,14 @@ workspace "CMDB y Trazabilidad" "Modelo C4 del backend de Configuration Manageme
         cmdb.api.router -> cmdb.api.catalog "Usa"
         cmdb.api.router -> cmdb.api.ci "Usa"
         cmdb.api.router -> cmdb.api.party "Usa"
+        cmdb.api.router -> cmdb.api.offering "Usa"
+        cmdb.api.offering -> cmdb.db "Lee y escribe" "SQL"
+        cmdb.api.offering -> cmdb.api.audit "Registra"
+        cmdb.api.impact -> cmdb.api.offering "Consulta"
+        cmdb.api.impact -> cmdb.api.ci "Consulta etapas"
+        cmdb.mcp.impact -> cmdb.mcp.offering "Consulta"
+        cmdb.mcp.impact -> cmdb.mcp.ci "Consulta etapas"
+        cmdb.mcp.offering -> cmdb.db "Lee" "SQL"
         cmdb.api.router -> cmdb.api.rel "Usa"
         cmdb.api.router -> cmdb.api.func "Usa"
         cmdb.api.router -> cmdb.api.trace "Usa"

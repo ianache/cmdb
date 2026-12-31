@@ -77,7 +77,7 @@ Todas usan las mismas reglas que la API REST. Los errores de dominio llegan como
 | Tool | Qué hace | Argumentos |
 |---|---|---|
 | `tool_search_cis` | Busca CIs y devuelve sus identificadores. Solo lectura. | `filters` opcional: los de [inventario.md](inventario.md#búsqueda) |
-| `tool_analyze_change_impact` | CIs, funcionalidades, historias, criterios y casos de prueba afectados por un CI. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (0 a 20; 5) |
+| `tool_analyze_change_impact` | CIs, servicios con sus ofertas, funcionalidades, historias, criterios y casos de prueba afectados por un CI. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (0 a 20; 5) |
 | `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`); `idempotency_key` (8 a 128 caracteres) |
 | `tool_supersede_rel` | Cierra una relación abierta y crea su sucesora. | `rel_guid`, `payload`: `effective_date`, `new_guid`, `new_roles`; `idempotency_key` (8 a 128 caracteres) |
 | `tool_link_functionality_edge` | Añade una subfuncionalidad. Rechaza ciclos. | `parent_id`, `child_id` |
@@ -86,13 +86,14 @@ Todas usan las mismas reglas que la API REST. Los errores de dominio llegan como
 
 ### Datos de ejemplo
 
-La semilla del arranque local crea el ejemplo *Portal Web / Microservice Kilometraje*. En una base recién creada quedan así: CI 1 (portal) y CI 2 (microservicio), relación de composición entre ambos, tipo de relación 2 (`HIERARCHY`) con tipos de rol 3 y 4, y la funcionalidad 1.
+La semilla del arranque local crea el ejemplo *Portal Web / Microservice Kilometraje*. En una base recién creada quedan así: CI 1 (portal) y CI 2 (microservicio), relación de composición entre ambos, tipo de relación 5 (`HIERARCHY`) con tipos de rol 9 y 10, la funcionalidad 1 y el servicio *Movilidad* (CI 3), que se apoya en el portal.
 
 Peticiones de ejemplo para el agente:
 
 - «¿Qué CIs activos no tienen criticidad?»
 - «Analiza el impacto de cambiar el CI 2.»
-- «Crea una relación de tipo 2 desde hoy: el CI 1 en el slot 1 con rol 3 y el CI 2 en el slot 2 con rol 4.»
+- «¿Qué servicios se ven afectados si cambia el CI 2, y por qué ruta?»
+- «Crea una relación de tipo 5 desde hoy: el CI 1 en el slot 1 con rol 9 y el CI 2 en el slot 2 con rol 10.»
 - «Registra el caso de prueba TC-KM-01, "Cálculo de kilometraje", en la funcionalidad 1.»
 
 ## 5. Limitaciones actuales

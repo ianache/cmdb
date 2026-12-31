@@ -57,7 +57,7 @@ docker compose up -d --wait
 
 El proveedor debe incluir en el token uno o varios de estos roles. Los demás se ignoran, y un token sin ninguno no puede ni consultar.
 
-| Rol | Consultar | Escribir CIs, relaciones, funcionalidades y trazabilidad | Crear tipos de CI y de relación, personas y equipos | Leer la auditoría |
+| Rol | Consultar | Escribir CIs, ofertas, relaciones, funcionalidades y trazabilidad | Crear y configurar tipos de CI y de relación, personas y equipos | Leer la auditoría |
 |---|---|---|---|---|
 | `cmdb-reader` | Sí | | | |
 | `cmdb-editor` | Sí | Sí | | |
@@ -83,7 +83,7 @@ Cada escritura guarda un evento en `audit_event`, dentro de su misma transacció
 
 La cuenta de la aplicación puede leer y añadir eventos, no cambiarlos ni borrarlos. La cuenta propietaria sí puede, así que guarda sus credenciales aparte.
 
-**Límites:** lo escrito antes de la revisión 0005, y lo que se cargue directamente en la base (como `db/seed/`), no tiene evento. Las consultas y los intentos rechazados quedan solo en los logs.
+**Límites:** lo escrito antes de la revisión 0005, lo que se cargue directamente en la base (como `db/seed/`) y los tipos del modelo de servicios que crea la revisión 0011 no tienen evento. Las consultas y los intentos rechazados quedan solo en los logs.
 
 ## Cuentas de base de datos
 
