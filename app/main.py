@@ -12,7 +12,21 @@ from app.api.errors import (
     domain_error_response,
     validation_error_handler,
 )
-from app.api.v1 import audit, catalogs, cis, functionalities, impact, offerings, parties, rels, trace
+from app.api.v1 import (
+    audit,
+    baselines,
+    catalogs,
+    changes,
+    cis,
+    functionalities,
+    impact,
+    offerings,
+    parties,
+    rels,
+    sources,
+    trace,
+    verifications,
+)
 from app.auth import TokenVerifier
 from app.domain.context import Principal
 from app.domain.exceptions import DomainError, UnauthenticatedError
@@ -25,7 +39,10 @@ app = FastAPI(title="CMDB Traceability API", version="0.2.0")
 app.state.verifier = TokenVerifier.from_env()
 app.add_exception_handler(DomainError, domain_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
-for module in (catalogs, cis, parties, offerings, rels, functionalities, trace, impact, audit):
+for module in (
+    catalogs, cis, parties, offerings, rels, functionalities, trace, impact, changes, sources, verifications, baselines,
+    audit,
+):
     app.include_router(module.router, dependencies=[Depends(require("read"))])
 
 

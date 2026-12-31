@@ -28,13 +28,15 @@ def record(
     session.execute(
         text(
             "INSERT INTO audit_event (occurred_at, actor, actor_name, channel, action, object_type, object_id,"
-            " before_json, after_json, reason, request_id) VALUES (UTC_TIMESTAMP(6), :actor, :name, :channel,"
-            " :action, :type, :id, :before, :after, :reason, :request_id)"
+            " before_json, after_json, reason, request_id, change_ref, emergency)"
+            " VALUES (UTC_TIMESTAMP(6), :actor, :name, :channel, :action,"
+            " :type, :id, :before, :after, :reason, :request_id, :change_ref, :emergency)"
         ),
         {
             "actor": context.principal.subject, "name": context.principal.name, "channel": context.channel,
             "action": action, "type": object_type, "id": str(object_id), "before": _json(before),
             "after": _json(after), "reason": context.reason, "request_id": context.request_id,
+            "change_ref": context.change_ref, "emergency": context.emergency,
         },
     )
     session.info["audit_events"] = session.info.get("audit_events", 0) + 1
@@ -46,20 +48,30 @@ def list_events(
     object_type: str | None,
     object_id: str | None,
     actor: str | None,
+    change_ref: str | None,
     since: datetime | None,
     until: datetime | None,
     cursor: int | None,
     limit: int,
 ) -> dict:
     filters = {
-        "object_type = :object_type": object_type, "object_id = :object_id": object_id, "actor = :actor": actor,
-        "occurred_at >= :since": since, "occurred_at <= :until": until, "id < :cursor": cursor,
+        "object_type": ("object_type = :object_type", object_type),
+        "object_id": ("object_id = :object_id", object_id),
+        "actor": ("actor = :actor", actor),
+        # Also what was done in an emergency that got this reference later.
+        "change_ref": (
+            "(change_ref = :change_ref OR (emergency = 1 AND change_ref IS NULL AND (request_id, actor) IN"
+            " (SELECT request_id, actor FROM emergency_change WHERE change_ref = :change_ref)))", change_ref,
+        ),
+        "since": ("occurred_at >= :since", since),
+        "until": ("occurred_at <= :until", until),
+        "cursor": ("id < :cursor", cursor),
     }
-    used = {sql: value for sql, value in filters.items() if value is not None}
-    where = " WHERE " + " AND ".join(used) if used else ""
+    used = {name: condition for name, condition in filters.items() if condition[1] is not None}
+    where = " WHERE " + " AND ".join(sql for sql, _ in used.values()) if used else ""
     rows = session.execute(
         text(f"SELECT * FROM audit_event{where} ORDER BY id DESC LIMIT :limit"),
-        {sql.rpartition(":")[2]: value for sql, value in used.items()} | {"limit": limit + 1},
+        {name: value for name, (_, value) in used.items()} | {"limit": limit + 1},
     ).mappings().all()
     items = [
         {
@@ -70,6 +82,8 @@ def list_events(
             "after": json.loads(r["after_json"]) if r["after_json"] else None,
             "reason": r["reason"],
             "request_id": r["request_id"],
+            "change_ref": r["change_ref"],
+            "emergency": bool(r["emergency"]),
         }
         for r in rows[:limit]
     ]

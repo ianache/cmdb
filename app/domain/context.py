@@ -28,3 +28,5 @@ class WriteContext:
     channel: Literal["REST", "MCP"]
     request_id: str
     reason: str | None = None
+    change_ref: str | None = None  # key of the change in the tool that manages them
+    emergency: bool = False

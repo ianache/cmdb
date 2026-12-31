@@ -8,7 +8,7 @@ import functools
 import sys
 import time
 from contextvars import ContextVar
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from uuid import UUID
 
 from fastmcp import FastMCP
@@ -24,20 +24,32 @@ from app.domain.context import ROLES, Permission, Principal, WriteContext
 from app.domain.exceptions import DomainError, ForbiddenError
 from app.observability import log_call, new_request_id
 from app.schemas import (
+    ChangeRef,
     CiFilters,
     CreateRelRequest,
+    DiscrepancyFilters,
+    Id,
     RegisterTestCaseRequest,
     SupersedeRelRequest,
     UserStoryInput,
     UtcDateTime,
 )
-from app.services import ci_service, functionality_service, rel_service, trace_service
+from app.services import (
+    baseline_service,
+    ci_service,
+    functionality_service,
+    rel_service,
+    trace_service,
+    verification_service,
+)
 from app.services.impact_service import analyze_ci_impact
 
 mcp = FastMCP("cmdb-traceability", mask_error_details=True)
 
 IdempotencyKey = Annotated[str, Field(min_length=8, max_length=128)]
 Reason = Annotated[str | None, Field(max_length=500, description="Why the change is made; kept in the audit trail")]
+ChangeKey = Annotated[ChangeRef | None, Field(description="Key of the change in the tool that manages them")]
+Emergency = Annotated[bool, Field(description="Go ahead without a change; it stays pending until somebody gives one")]
 
 identity: Principal | None = None  # over stdio
 _request_id: ContextVar[str] = ContextVar("mcp_request_id")
@@ -115,49 +127,91 @@ def tool(permission: Permission):
     return register
 
 
-def _write(operation, name: str, arguments: dict, reason: str | None, key: str | None = None) -> dict:
-    context = WriteContext(_caller(), "MCP", _request_id.get(), reason)
+class _Change(NamedTuple):
+    reason: str | None
+    change_ref: str | None
+    emergency: bool
+
+
+def _write(operation, name: str, arguments: dict, change: _Change, key: str | None = None) -> dict:
+    context = WriteContext(_caller(), "MCP", _request_id.get(), *change)
     return idempotent_write(operation, context=context, key=key, endpoint=f"MCP:{name}", payload=arguments)
 
 
 @tool("write")
-def tool_create_rel_atomic(payload: CreateRelRequest, idempotency_key: IdempotencyKey, reason: Reason = None) -> dict:
+def tool_create_rel_atomic(
+    payload: CreateRelRequest,
+    idempotency_key: IdempotencyKey,
+    reason: Reason = None,
+    change_ref: ChangeKey = None,
+    emergency: Emergency = False,
+) -> dict:
     """Create a relation between two CIs, with both roles, in one transaction."""
     return _write(
         lambda s: rel_service.create_rel(s, payload),
-        "tool_create_rel_atomic", payload.model_dump(mode="json"), reason, idempotency_key,
+        "tool_create_rel_atomic", payload.model_dump(mode="json"),
+        _Change(reason, change_ref, emergency), idempotency_key,
     )
 
 
 @tool("write")
 def tool_supersede_rel(
-    rel_guid: UUID, payload: SupersedeRelRequest, idempotency_key: IdempotencyKey, reason: Reason = None
+    rel_guid: UUID,
+    payload: SupersedeRelRequest,
+    idempotency_key: IdempotencyKey,
+    reason: Reason = None,
+    change_ref: ChangeKey = None,
+    emergency: Emergency = False,
 ) -> dict:
     """Close an open relation and create its successor in one transaction."""
     return _write(
         lambda s: rel_service.supersede_rel(s, str(rel_guid), payload),
-        "tool_supersede_rel", {"rel_guid": str(rel_guid)} | payload.model_dump(mode="json"), reason, idempotency_key,
+        "tool_supersede_rel", {"rel_guid": str(rel_guid)} | payload.model_dump(mode="json"),
+        _Change(reason, change_ref, emergency), idempotency_key,
     )
 
 
 @tool("write")
-def tool_link_functionality_edge(parent_id: int, child_id: int, reason: Reason = None) -> dict:
+def tool_link_functionality_edge(
+    parent_id: int,
+    child_id: int,
+    reason: Reason = None,
+    change_ref: ChangeKey = None,
+    emergency: Emergency = False,
+) -> dict:
     """Make child_id a sub-functionality of parent_id. Cycles are rejected."""
     return _write(
-        lambda s: functionality_service.link_edge(s, parent_id, child_id), "tool_link_functionality_edge", {}, reason
+        lambda s: functionality_service.link_edge(s, parent_id, child_id),
+        "tool_link_functionality_edge", {}, _Change(reason, change_ref, emergency),
     )
 
 
 @tool("write")
-def tool_create_user_story(payload: UserStoryInput, reason: Reason = None) -> dict:
+def tool_create_user_story(
+    payload: UserStoryInput,
+    reason: Reason = None,
+    change_ref: ChangeKey = None,
+    emergency: Emergency = False,
+) -> dict:
     """Create a user story of one functionality, with its acceptance criteria."""
-    return _write(lambda s: trace_service.create_user_story(s, payload), "tool_create_user_story", {}, reason)
+    return _write(
+        lambda s: trace_service.create_user_story(s, payload),
+        "tool_create_user_story", {}, _Change(reason, change_ref, emergency),
+    )
 
 
 @tool("write")
-def tool_register_test_case(payload: RegisterTestCaseRequest, reason: Reason = None) -> dict:
+def tool_register_test_case(
+    payload: RegisterTestCaseRequest,
+    reason: Reason = None,
+    change_ref: ChangeKey = None,
+    emergency: Emergency = False,
+) -> dict:
     """Register a test case of a functionality, optionally traced to acceptance criteria."""
-    return _write(lambda s: trace_service.register_test_case(s, payload), "tool_register_test_case", {}, reason)
+    return _write(
+        lambda s: trace_service.register_test_case(s, payload),
+        "tool_register_test_case", {}, _Change(reason, change_ref, emergency),
+    )
 
 
 @tool("read")
@@ -174,6 +228,20 @@ def tool_analyze_change_impact(ci_id: int, as_of: UtcDateTime | None = None, max
         raise ToolError("max_depth must be between 0 and 20")
     with ReadSession() as session:
         return analyze_ci_impact(session, ci_id=ci_id, as_of=as_of, max_depth=max_depth)
+
+
+@tool("read")
+def tool_list_discrepancies(filters: DiscrepancyFilters | None = None) -> dict:
+    """Where the CMDB does not match a source or what a person found, and how each case was resolved."""
+    with ReadSession() as session:
+        return verification_service.discrepancies(session, filters or DiscrepancyFilters())
+
+
+@tool("read")
+def tool_compare_baseline(baseline_id: Id, against: Id | None = None) -> dict:
+    """CIs and relations added, removed and changed since a baseline, up to another one or up to now."""
+    with ReadSession() as session:
+        return baseline_service.compare(session, baseline_id, against)
 
 
 if __name__ == "__main__":

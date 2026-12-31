@@ -22,6 +22,11 @@ RELEASED = {
     "db/alembic/versions/0010_impact_direction.py": "4d3974ae4d5100786ba7b4ed3012f3dccc70d9f0c9a51252af323729eee0cfe0",
     "db/alembic/versions/0011_service_model.py": "9b3adfb2721c3e5080546ee5db4fb0b115249c3f1bdb410192e3da68da727a4d",
     "db/alembic/versions/0012_service_offering.py": "66ea7bed5853c0c04ae39b71f10d84051bfdfc5f173ee112c906b6b93dff6c20",
+    "db/alembic/versions/0013_change_reference.py": "0aa665c037024bca32236ad1baf3a6bf5c6faf55158e707099569ba78ecc77df",
+    "db/alembic/versions/0014_topology_validity.py": "f276fdd66f48d231d22d1583dbd25b539a0e075fc704c32b731a57cf649b7760",
+    "db/alembic/versions/0015_sources.py": "3171c2ea1cb6d98e7f84fa9b647d04b7e12c018add52fd86d24404cb63732529",
+    "db/alembic/versions/0016_verification.py": "c386fda8d03b30481ab92257da600bc75422f1ac93f9d84c825848b7ce3eaeb3",
+    "db/alembic/versions/0017_baseline.py": "218cf56728daa6d65a41249ebb40da3636011aa4f57aec65b1a753a830cb2f62",
 }
 
 
@@ -35,6 +40,7 @@ def test_history_is_linear_with_one_head():
     scripts = ScriptDirectory.from_config(Config(ROOT / "alembic.ini"))
     revisions = [r.revision for r in scripts.walk_revisions()]
     assert revisions == [
+        "0017", "0016", "0015", "0014", "0013",
         "0012", "0011", "0010", "0009", "0008", "0007", "0006", "0005", "0004", "0003", "0002", "0001",
     ]
     assert len(scripts.get_heads()) == 1

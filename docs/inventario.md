@@ -56,11 +56,11 @@ curl -H "$auth" "$api/cis/1/responsibles?as_of=2026-06-30T00:00:00Z"
 
 ## Búsqueda
 
-`GET /cis` y la tool `tool_search_cis` aceptan los mismos filtros, que se combinan entre sí: `q` (texto en el nombre o la clave), `ci_type`, `status`, `environment`, `criticality`, `classification`, `party_id`, `responsible_role` e `incomplete`. Devuelven hasta `limit` CIs (50 por defecto, 200 como máximo) y `next_cursor` para la página siguiente.
+`GET /cis` y la tool `tool_search_cis` aceptan los mismos filtros, que se combinan entre sí: `q` (texto en el nombre o la clave), `ci_type`, `status`, `environment`, `criticality`, `classification`, `party_id`, `responsible_role`, `incomplete` y `overdue` ([verificación](cambio-y-verificacion.md#verificación)). Devuelven hasta `limit` CIs (50 por defecto, 200 como máximo) y `next_cursor` para la página siguiente.
 
 ## Historial
 
-- `GET /cis/{id}/history`: cada cambio del CI y de sus responsables, con su motivo. Quién lo hizo está en `/audit-events`, que exige otro permiso.
+- `GET /cis/{id}/history`: cada cambio del CI y de sus responsables, con su motivo, la clave del cambio y la fuente si vino de una carga. Quién lo hizo está en `/audit-events`, que exige otro permiso.
 - `GET /cis/{id}?as_of=`: el CI como estaba en esa fecha. Si es anterior a la auditoría responde `409 DOMAIN_HISTORY_UNAVAILABLE`; si el CI no existía, `404`.
 - El dueño en una fecha sale de los periodos registrados: corregir uno con fecha pasada cambia también lo que se ve en esa fecha. Su nombre es siempre el actual.
 

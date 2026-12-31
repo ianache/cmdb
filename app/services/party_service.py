@@ -16,6 +16,7 @@ from app.domain.exceptions import (
     TemporalOverlapError,
 )
 from app.schemas import CloseResponsibleRequest, PartyInput, PartyPatch, ResponsibleInput, utc_now
+from app.services import change_service
 from app.services.audit_service import record
 from app.services.ci_service import OWNED_STAGES
 from app.services.common import insert, require_row
@@ -98,7 +99,7 @@ def _close(session: Session, holder: dict, moment: datetime) -> None:
 
 def assign(session: Session, ci_id: int, payload: ResponsibleInput) -> dict:
     """Gives a role to a party, taking it from whoever has it."""
-    require_row(session, "ci", ci_id, lock=True)
+    change_service.check(session, require_row(session, "ci", ci_id, lock=True))
     party = _party(session, payload.party_id, lock=True)
     if not party["is_active"]:
         raise PartyInactiveError(f"{party['name']} is not active")
@@ -127,6 +128,7 @@ def close(session: Session, ci_id: int, role: str, payload: CloseResponsibleRequ
         raise NotFoundError(f"ci id={ci_id} has no {role}")
     if role == "OWNER" and ci["status"] in OWNED_STAGES:
         raise OwnerRequiredError(f"A CI in {ci['status']} keeps its owner: assign another one instead")
+    change_service.check(session, ci)
     end = _not_in_the_future(payload.thru_date)
     _close(session, holder, end)
     record(session, "close_responsible", "ci_responsibility", ci_id, {role: _summary(holder)}, {role: None})

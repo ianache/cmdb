@@ -1,9 +1,10 @@
+from collections import Counter
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 def to_utc_naive(value: datetime) -> datetime:
@@ -70,7 +71,7 @@ class CiPatch(CiAttributes):
     status: Stage | None = None
 
 
-class CiFilters(Strict):
+class CiCriteria(Strict):
     q: str | None = Field(default=None, min_length=1, max_length=200, description="Text in the name or external key")
     ci_type: Code | None = Field(default=None, description="Code of the CI type")
     status: Stage | None = None
@@ -80,14 +81,18 @@ class CiFilters(Strict):
     party_id: Id | None = Field(default=None, description="Who currently answers for it, in any role")
     responsible_role: ResponsibleRole | None = Field(default=None, description="Narrows party_id to one role")
     incomplete: bool | None = Field(default=None, description="Only CIs with, or without, missing information")
-    cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
-    limit: int = Field(default=50, ge=1, le=200)
 
     @model_validator(mode="after")
     def _role_needs_party(self):
         if self.responsible_role and not self.party_id:
             raise ValueError("responsible_role needs party_id")
         return self
+
+
+class CiFilters(CiCriteria):
+    overdue: bool | None = Field(default=None, description="Only CIs in use whose verification is, or is not, overdue")
+    cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
+    limit: int = Field(default=50, ge=1, le=200)
 
 
 class PartyInput(Strict):
@@ -186,8 +191,18 @@ class FunctionalityInput(Strict):
     anchor_ci_id: Id
 
 
+class FunctionalityPatch(Strict):
+    anchor_ci_id: Id
+    from_date: UtcDateTime | None = None  # now
+
+
 class EdgeChildInput(Strict):
     child_functionality_id: Id
+    from_date: UtcDateTime | None = None  # now
+
+
+class CloseEdgeRequest(Strict):
+    thru_date: UtcDateTime | None = None  # now
 
 
 class EpicInput(Strict):
@@ -216,3 +231,120 @@ class RegisterTestCaseRequest(Strict):
     steps_ref: str | None = Field(default=None, max_length=500)
 
 
+ChangeRef = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+Attribute = Literal["name", "description", "environment", "criticality", "classification"]
+Priority = Annotated[int, Field(ge=1, le=1000)]
+
+
+class ChangeRule(Strict):
+    environment: Environment
+    criticality: Criticality
+    required: bool
+
+
+class ChangePolicyInput(Strict):
+    """Only the given pairs change."""
+
+    rules: list[ChangeRule] = Field(min_length=1, max_length=16)
+
+
+class RegularizeRequest(Strict):
+    change_ref: ChangeRef
+
+
+class SourceInput(Strict):
+    code: Code
+    name: str = Field(min_length=1, max_length=200)
+    priority: Priority = Field(default=100, description="The lowest number wins")
+    attribute_priorities: dict[Attribute, Priority] = Field(default_factory=dict)
+
+
+class SourcePatch(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    priority: Priority | None = None
+    attribute_priorities: dict[Attribute, Priority] = Field(default_factory=dict)
+
+
+class LoadItem(CiAttributes):
+    """A field that is missing, null or empty says nothing about the CI."""
+
+    source_key: str = Field(min_length=1, max_length=128, description="Its key in the source")
+    external_key: str | None = Field(
+        default=None, min_length=1, max_length=128, description="Its key here, the first time; source_key if missing"
+    )
+    ci_type: Code
+    name: str = Field(min_length=1, max_length=200)
+
+
+class LoadInput(Strict):
+    items: list[LoadItem] = Field(min_length=1, max_length=1000)
+    dry_run: bool = Field(default=False, description="Tell what it would do, without doing it")
+
+    @model_validator(mode="after")
+    def _once_each(self):
+        for keys in (
+            [item.source_key for item in self.items],
+            [(item.external_key or item.source_key).casefold() for item in self.items],
+        ):
+            if repeated := sorted({key for key, times in Counter(keys).items() if times > 1}):
+                raise ValueError(f"Repeated keys: {', '.join(repeated[:5])}")
+        return self
+
+
+class DifferenceInput(Strict):
+    attribute: Attribute | Literal["other"] = Field(description="`other` for what no attribute holds")
+    found: LongText = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _fits_the_attribute(self):
+        if self.attribute != "other":
+            CiPatch(**{self.attribute: self.found})
+        return self
+
+
+class VerificationInput(Strict):
+    result: Literal["MATCH", "MISMATCH"]
+    verified_at: UtcDateTime | None = None  # now
+    note: Note | None = None
+    differences: list[DifferenceInput] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def _differences_only_if_it_differs(self):
+        if (self.result == "MISMATCH") != bool(self.differences):
+            raise ValueError("MISMATCH needs differences, and MATCH has none")
+        return self
+
+
+class VerificationPolicyInput(Strict):
+    """Only the given criticalities change."""
+
+    days: dict[Criticality, Annotated[int, Field(ge=1, le=3650)]] = Field(min_length=1)
+
+
+class DiscrepancyFilters(Strict):
+    open: bool | None = Field(default=True, description="Only the ones without, or with, a resolution")
+    ci_id: Id | None = None
+    source: Code | None = None
+    cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class ResolveRequest(Strict):
+    resolution: Literal["ACCEPT", "KEEP", "FIXED"] = Field(
+        description="ACCEPT writes the value found, KEEP leaves the recorded one, FIXED was corrected otherwise"
+    )
+    note: Note
+
+
+class BaselineInput(Strict):
+    code: Code
+    name: str = Field(min_length=1, max_length=200)
+    ci_ids: list[Id] | None = Field(default=None, min_length=1, max_length=10_000)
+    filters: CiCriteria | None = Field(default=None, description="Every CI, if it is empty")
+
+    @model_validator(mode="after")
+    def _one_scope(self):
+        if (self.ci_ids is None) == (self.filters is None):
+            raise ValueError("Give either ci_ids or filters")
+        return self

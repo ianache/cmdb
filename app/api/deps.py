@@ -11,6 +11,7 @@ from app.domain.exceptions import ForbiddenError
 
 _KEY = {"alias": "Idempotency-Key", "min_length": 8, "max_length": 128}
 MAX_REASON = 500
+MAX_CHANGE_REF = 128
 
 Db = Annotated[Session, Depends(get_db)]
 RequiredKey = Annotated[str, Header(**_KEY)]
@@ -30,18 +31,19 @@ def require(permission: Permission):
     return check
 
 
-def _reason(raw: str | None) -> str | None:
+def _text(raw: str | None, header: str, limit: int) -> str | None:
     """Headers arrive as Latin-1; clients that send UTF-8 mean UTF-8."""
     if not raw:
         return None
     try:
-        reason = raw.encode("latin-1").decode("utf-8")
+        value = raw.encode("latin-1").decode("utf-8")
     except UnicodeError:
-        reason = raw
-    if len(reason) > MAX_REASON:
-        error = {"loc": ("header", "X-Change-Reason"), "msg": f"At most {MAX_REASON} characters", "type": "too_long"}
-        raise RequestValidationError([error])
-    return reason
+        value = raw
+    if len(value) > limit:
+        raise RequestValidationError([
+            {"loc": ("header", header), "msg": f"At most {limit} characters", "type": "too_long"}
+        ])
+    return value.strip() or None
 
 
 def _writer(permission: Permission):
@@ -51,8 +53,17 @@ def _writer(permission: Permission):
         reason: Annotated[
             str | None, Header(alias="X-Change-Reason", description="Why the change is made; kept in the audit trail")
         ] = None,
+        change_ref: Annotated[
+            str | None, Header(alias="X-Change-Ref", description="Key of the change in the tool that manages them")
+        ] = None,
+        emergency: Annotated[
+            bool, Header(alias="X-Change-Emergency", description="Go ahead without a change; it stays pending")
+        ] = False,
     ) -> WriteContext:
-        return WriteContext(principal, "REST", request.state.request_id, _reason(reason))
+        return WriteContext(
+            principal, "REST", request.state.request_id, _text(reason, "X-Change-Reason", MAX_REASON),
+            _text(change_ref, "X-Change-Ref", MAX_CHANGE_REF), emergency,
+        )
 
     return context
 

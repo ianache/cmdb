@@ -143,3 +143,26 @@ def supersede_payload(catalog, effective="2026-06-01T00:00:00", **overrides):
 
 def error_code(response):
     return response.json()["detail"]["code"]
+
+
+@pytest.fixture
+def ci(api, tag):
+    """Creates CIs of one type: ci("name", environment=..., owner=True)."""
+    type_code = f"CI-{tag}"
+    type_id = api.create("/ci-types", {"code": type_code, "name": "type"})["id"]
+    team = api.create("/parties", {"kind": "TEAM", "external_key": f"t-{tag}", "name": "team"})["id"]
+
+    def create(name, active=False, **fields):
+        payload = {"ci_type_id": type_id, "external_key": f"{name}-{tag}", "name": name} | fields
+        ci_id = api.create("/cis", payload)["id"]
+        if active:
+            api.create(f"/cis/{ci_id}/responsibles", {"role": "OWNER", "party_id": team})
+            assert api.patch(f"/cis/{ci_id}", {"status": "ACTIVE"}).status_code == 200
+        return ci_id
+
+    create.type_code, create.type_id, create.team = type_code, type_id, team
+    return create
+
+
+def refused(response):
+    return response.status_code, error_code(response)

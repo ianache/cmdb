@@ -12,7 +12,7 @@ from sqlalchemy.exc import ArgumentError, DBAPIError
 from app.config import ConfigError, required
 
 READ_ONLY = {"alembic_version"}
-APPEND_ONLY = {"audit_event"}
+APPEND_ONLY = {"audit_event", "baseline", "baseline_item", "ci_verification"}
 
 
 def _privileges(table: str) -> str:
