@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
 def to_utc_naive(value: datetime) -> datetime:
@@ -35,16 +35,75 @@ class CiTypeInput(Strict):
     description: str | None = Field(default=None, max_length=500)
 
 
-class CiInput(Strict):
+# Each list is also a CHECK in the database: changing one takes a migration.
+Stage = Literal["PLANNED", "BUILD", "ACTIVE", "MAINTENANCE", "RETIRED"]
+Environment = Literal["PRODUCTION", "STAGING", "TEST", "DEVELOPMENT"]
+Criticality = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+Classification = Literal["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]
+ResponsibleRole = Literal["OWNER", "CUSTODIAN", "SUPPORT"]
+PartyKind = Literal["PERSON", "TEAM"]
+
+
+class CiAttributes(Strict):
+    description: LongText | None = None
+    environment: Environment | None = None
+    criticality: Criticality | None = None
+    classification: Classification | None = None
+
+
+class CiInput(CiAttributes):
     ci_type_id: Id
     external_key: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=200)
-    status: str = Field(default="ACTIVE", min_length=1, max_length=32)
+    status: Literal["PLANNED", "BUILD"] = "PLANNED"  # active needs an owner, so it comes later
 
 
-class CiPatch(Strict):
+class CiPatch(CiAttributes):
+    """A field that is missing or null keeps its value."""
+
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    status: str | None = Field(default=None, min_length=1, max_length=32)
+    status: Stage | None = None
+
+
+class CiFilters(Strict):
+    q: str | None = Field(default=None, min_length=1, max_length=200, description="Text in the name or external key")
+    ci_type: Code | None = Field(default=None, description="Code of the CI type")
+    status: Stage | None = None
+    environment: Environment | None = None
+    criticality: Criticality | None = None
+    classification: Classification | None = None
+    party_id: Id | None = Field(default=None, description="Who currently answers for it, in any role")
+    responsible_role: ResponsibleRole | None = Field(default=None, description="Narrows party_id to one role")
+    incomplete: bool | None = Field(default=None, description="Only CIs with, or without, missing information")
+    cursor: Id | None = Field(default=None, description="next_cursor of the previous page")
+    limit: int = Field(default=50, ge=1, le=200)
+
+    @model_validator(mode="after")
+    def _role_needs_party(self):
+        if self.responsible_role and not self.party_id:
+            raise ValueError("responsible_role needs party_id")
+        return self
+
+
+class PartyInput(Strict):
+    kind: PartyKind
+    external_key: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class PartyPatch(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    is_active: bool | None = None
+
+
+class ResponsibleInput(Strict):
+    role: ResponsibleRole
+    party_id: Id
+    from_date: UtcDateTime | None = None  # now
+
+
+class CloseResponsibleRequest(Strict):
+    thru_date: UtcDateTime | None = None  # now
 
 
 class RelRoleTypeInput(Strict):

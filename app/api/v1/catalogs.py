@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
-from app.api.deps import CatalogAdmin, Db, Editor, OptionalKey
+from app.api.deps import CatalogAdmin, Db, OptionalKey
 from app.db.tx import idempotent_write
-from app.schemas import CiInput, CiPatch, CiTypeInput, RelTypeInput
+from app.schemas import CiTypeInput, RelTypeInput
 from app.services import catalog_service
 
 router = APIRouter(prefix="/api/v1", tags=["catalogs"])
@@ -26,28 +26,6 @@ def create_ci_type(payload: CiTypeInput, context: CatalogAdmin, key: OptionalKey
 @router.get("/ci-types")
 def list_ci_types(db: Db):
     return catalog_service.list_ci_types(db)
-
-
-@router.post("/cis", status_code=201)
-def create_ci(payload: CiInput, context: Editor, key: OptionalKey = None):
-    return _write(catalog_service.create_ci, payload, context, key, "POST:/api/v1/cis")
-
-
-@router.get("/cis/{ci_id}")
-def get_ci(ci_id: int, db: Db):
-    return catalog_service.get_ci(db, ci_id)
-
-
-@router.patch("/cis/{ci_id}")
-def update_ci(ci_id: int, payload: CiPatch, context: Editor, key: OptionalKey = None):
-    return idempotent_write(
-        lambda s: catalog_service.update_ci(s, ci_id, payload),
-        context=context,
-        key=key,
-        endpoint=f"PATCH:/api/v1/cis/{ci_id}",
-        payload=payload.model_dump(mode="json"),
-        status_code=200,
-    )
 
 
 @router.post("/rel-types", status_code=201)

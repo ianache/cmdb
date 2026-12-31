@@ -40,7 +40,7 @@ def test_update_stores_who_what_and_why(as_user, catalog):
     assert (updated["action"], updated["actor"], updated["actor_name"]) == ("update", "ana", "ana")
     assert (updated["channel"], updated["reason"]) == ("REST", "Migración a la nube")
     assert updated["request_id"] == "req-1"
-    assert (updated["before_json"]["status"], updated["after_json"]["status"]) == ("ACTIVE", "RETIRED")
+    assert (updated["before_json"]["status"], updated["after_json"]["status"]) == ("PLANNED", "RETIRED")
 
 
 def test_supersede_records_the_closed_and_the_new_relation(api, catalog):

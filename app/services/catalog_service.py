@@ -2,11 +2,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.domain.exceptions import ArityViolationError
-from app.schemas import CiInput, CiPatch, CiTypeInput, RelTypeInput
+from app.schemas import CiTypeInput, RelTypeInput
 from app.services.audit_service import record
 from app.services.common import insert, require_row
-
-_CI_COLUMNS = "id, ci_type_id, external_key, name, status"
 
 
 def create_ci_type(session: Session, payload: CiTypeInput) -> dict:
@@ -23,36 +21,6 @@ def create_ci_type(session: Session, payload: CiTypeInput) -> dict:
 def list_ci_types(session: Session) -> list[dict]:
     rows = session.execute(text("SELECT id, code, name, description FROM ci_type WHERE is_active = 1 ORDER BY code"))
     return [dict(r) for r in rows.mappings()]
-
-
-def get_ci(session: Session, ci_id: int) -> dict:
-    row = require_row(session, "ci", ci_id)
-    return {column: row[column] for column in _CI_COLUMNS.split(", ")}
-
-
-def create_ci(session: Session, payload: CiInput) -> dict:
-    require_row(session, "ci_type", payload.ci_type_id)
-    new_id = insert(
-        session,
-        "INSERT INTO ci (ci_type_id, external_key, name, status)"
-        " VALUES (:ci_type_id, :external_key, :name, :status)",
-        **payload.model_dump(),
-    )
-    created = {"id": new_id} | payload.model_dump()
-    record(session, "create", "ci", new_id, after=created)
-    return created
-
-
-def update_ci(session: Session, ci_id: int, payload: CiPatch) -> dict:
-    require_row(session, "ci", ci_id, lock=True)
-    before = get_ci(session, ci_id)
-    session.execute(
-        text("UPDATE ci SET name = COALESCE(:name, name), status = COALESCE(:status, status) WHERE id = :id"),
-        payload.model_dump() | {"id": ci_id},
-    )
-    after = get_ci(session, ci_id)
-    record(session, "update", "ci", ci_id, before, after)
-    return after
 
 
 def create_rel_type(session: Session, payload: RelTypeInput) -> dict:

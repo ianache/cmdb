@@ -22,6 +22,14 @@ ROUTES = {
     ("POST", "/api/v1/cis"): WRITE,
     ("GET", "/api/v1/cis/{ci_id}"): READ,
     ("PATCH", "/api/v1/cis/{ci_id}"): WRITE,
+    ("GET", "/api/v1/cis"): READ,
+    ("GET", "/api/v1/cis/{ci_id}/history"): READ,
+    ("GET", "/api/v1/cis/{ci_id}/responsibles"): READ,
+    ("POST", "/api/v1/cis/{ci_id}/responsibles"): WRITE,
+    ("POST", "/api/v1/cis/{ci_id}/responsibles/{role}/close"): WRITE,
+    ("GET", "/api/v1/parties"): READ,
+    ("POST", "/api/v1/parties"): CATALOG,
+    ("PATCH", "/api/v1/parties/{party_id}"): CATALOG,
     ("GET", "/api/v1/rels"): READ,
     ("POST", "/api/v1/rels"): WRITE,
     ("POST", "/api/v1/rels/{rel_guid}/close"): WRITE,
@@ -44,9 +52,9 @@ ROUTES = {
 
 def url(path):
     guid = "00000000-0000-4000-8000-00000000dead"
-    for name in ("ci_id", "functionality_id", "user_story_id"):
+    for name in ("ci_id", "functionality_id", "user_story_id", "party_id"):
         path = path.replace(f"{{{name}}}", "999999999")
-    return path.replace("{rel_guid}", guid)
+    return path.replace("{rel_guid}", guid).replace("{role}", "OWNER")
 
 
 def test_every_route_has_a_declared_permission():

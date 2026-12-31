@@ -15,6 +15,9 @@ RELEASED = {
     "db/alembic/versions/0003_dag_lock.py": "e15a6cd94ed8a65b6d2ab361c2f75fc96dfe04b7992dfc4438072ec7a0a68068",
     "db/alembic/versions/0004_case_sensitive_idempotency_key.py": "135907c4234d88c736135038d2997855198dde9823eaab827ffdb9c5db1454ba",
     "db/alembic/versions/0005_audit_event.py": "22666fe8da90d02c92e90aecdc0679c297f89d298b7ef88ea94c00bdf4a25eea",
+    "db/alembic/versions/0006_ci_lifecycle.py": "ffc3a53d4936ec7344cf9cfab0b022fbc72baa3027d2cfae74368bb64da7f522",
+    "db/alembic/versions/0007_ci_attributes.py": "3312aeb516026d929e1073e28dbf0ca76d6a7c12b68f8dbc77f18774f4f84088",
+    "db/alembic/versions/0008_responsibility.py": "9e38161031ab1ced10473a6af3297bd71bffa99ca3ad043faabc6128cf6fd5e2",
 }
 
 
@@ -27,5 +30,5 @@ def test_released_migrations_are_unchanged():
 def test_history_is_linear_with_one_head():
     scripts = ScriptDirectory.from_config(Config(ROOT / "alembic.ini"))
     revisions = [r.revision for r in scripts.walk_revisions()]
-    assert revisions == ["0005", "0004", "0003", "0002", "0001"]
+    assert revisions == ["0008", "0007", "0006", "0005", "0004", "0003", "0002", "0001"]
     assert len(scripts.get_heads()) == 1

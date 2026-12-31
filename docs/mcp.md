@@ -65,17 +65,18 @@ El servidor no arranca sin identidad:
 
 ### Permisos en el agente
 
-Para consultar el impacto sin confirmación, permite solo esa tool y deja que las de escritura sigan preguntando:
+Para consultar sin confirmación, permite solo las dos tools de lectura y deja que las de escritura sigan preguntando:
 
-- **Claude Code:** añade `mcp__cmdb__tool_analyze_change_impact` a `permissions.allow`.
-- **Codex:** pon `default_tools_approval_mode = "prompt"` en `[mcp_servers.cmdb]` y `approval_mode = "approve"` en `[mcp_servers.cmdb.tools.tool_analyze_change_impact]`.
+- **Claude Code:** añade `mcp__cmdb__tool_analyze_change_impact` y `mcp__cmdb__tool_search_cis` a `permissions.allow`.
+- **Codex:** pon `default_tools_approval_mode = "prompt"` en `[mcp_servers.cmdb]` y `approval_mode = "approve"` en `[mcp_servers.cmdb.tools.tool_analyze_change_impact]` y `[mcp_servers.cmdb.tools.tool_search_cis]`.
 
 ## 4. Herramientas
 
-Las seis usan las mismas reglas que la API REST. Los errores de dominio llegan como `CODIGO: mensaje` (por ejemplo `DOMAIN_TEMPORAL_OVERLAP: ...`). Las de escritura aceptan además `reason` (hasta 500 caracteres), que queda en la auditoría.
+Todas usan las mismas reglas que la API REST. Los errores de dominio llegan como `CODIGO: mensaje` (por ejemplo `DOMAIN_TEMPORAL_OVERLAP: ...`). Las de escritura aceptan además `reason` (hasta 500 caracteres), que queda en la auditoría.
 
 | Tool | Qué hace | Argumentos |
 |---|---|---|
+| `tool_search_cis` | Busca CIs y devuelve sus identificadores. Solo lectura. | `filters` opcional: los de [inventario.md](inventario.md#búsqueda) |
 | `tool_analyze_change_impact` | CIs, funcionalidades, historias, criterios y casos de prueba afectados por un CI. Solo lectura. | `ci_id`; opcionales `as_of` (ISO 8601) y `max_depth` (0 a 20; 5) |
 | `tool_create_rel_atomic` | Crea una relación entre dos CIs. | `payload`: `guid` (UUID nuevo), `rel_type_id`, `from_date`, `thru_date` opcional, `roles` (dos, `role_slot` 1 y 2, cada uno con `rel_role_type_id` y `ci_id`); `idempotency_key` (8 a 128 caracteres) |
 | `tool_supersede_rel` | Cierra una relación abierta y crea su sucesora. | `rel_guid`, `payload`: `effective_date`, `new_guid`, `new_roles`; `idempotency_key` (8 a 128 caracteres) |
@@ -89,13 +90,14 @@ La semilla del arranque local crea el ejemplo *Portal Web / Microservice Kilomet
 
 Peticiones de ejemplo para el agente:
 
+- «¿Qué CIs activos no tienen criticidad?»
 - «Analiza el impacto de cambiar el CI 2.»
 - «Crea una relación de tipo 2 desde hoy: el CI 1 en el slot 1 con rol 3 y el CI 2 en el slot 2 con rol 4.»
 - «Registra el caso de prueba TC-KM-01, "Cálculo de kilometraje", en la funcionalidad 1.»
 
 ## 5. Limitaciones actuales
 
-- **No hay tools de consulta de catálogos:** el agente no puede buscar CIs ni tipos; dale los identificadores o consúltalos por REST.
+- **No hay tools de consulta de tipos de relación ni de funcionalidades:** dale al agente esos identificadores o consúltalos por REST. Los CIs sí puede buscarlos.
 
 ## Problemas frecuentes
 
