@@ -99,7 +99,8 @@ def of_ci(session: Session, ci_id: int) -> dict:
 
 
 def written(session: Session, ci_id: int, changes: dict, source_id: int) -> None:
-    """Call it when a CI, already locked, gets new values. Differences they settle are closed."""
+    """Call it when a CI, already locked, gets new values. Closes the differences they settle and those
+    of the source that writes them, and brings the rest up to date."""
     for attribute, value in changes.items():
         session.execute(
             text(
@@ -109,8 +110,21 @@ def written(session: Session, ci_id: int, changes: dict, source_id: int) -> None
             {"ci": ci_id, "attribute": attribute, "source": source_id},
         )
         for row in _open(session, ci_id, attribute):
-            if row["found_value"] == value:
+            if row["found_value"] == value or row["source_id"] == source_id:
                 close(session, row, "MATCHED", None)
+            else:
+                _update(session, row, value, row["found_value"])
+
+
+def _update(session: Session, row: dict, recorded: str | None, found: str) -> None:
+    if (row["recorded_value"], row["found_value"]) == (recorded, found):
+        return
+    changes = {"recorded_value": recorded, "found_value": found}
+    session.execute(
+        text("UPDATE discrepancy SET recorded_value = :recorded_value, found_value = :found_value WHERE id = :id"),
+        changes | {"id": row["id"]},
+    )
+    record(session, "update", "discrepancy", row["id"], row, row | changes)
 
 
 def _open(session: Session, ci_id: int, attribute: str) -> list[dict]:
@@ -152,16 +166,9 @@ def differ(
     recorded value over this very one."""
     if attribute != "other":
         for row in _open(session, ci_id, attribute):
-            if row["source_id"] != source_id:
-                continue
-            if (row["recorded_value"], row["found_value"]) != (recorded, found):
-                session.execute(
-                    text("UPDATE discrepancy SET recorded_value = :recorded, found_value = :found WHERE id = :id"),
-                    {"recorded": recorded, "found": found, "id": row["id"]},
-                )
-                record(session, "update", "discrepancy", row["id"], row,
-                       row | {"recorded_value": recorded, "found_value": found})
-            return row["id"]
+            if row["source_id"] == source_id:
+                _update(session, row, recorded, found)
+                return row["id"]
     if source_id is not None:
         last = session.execute(
             text(

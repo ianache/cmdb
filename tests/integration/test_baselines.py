@@ -109,3 +109,11 @@ def test_the_application_cannot_change_them(table):
             with pytest.raises(OperationalError):
                 connection.execute(text(sql))
     engine.dispose()
+
+
+def test_a_scope_that_grew_too_much_says_so(api, ci, tag, monkeypatch):
+    ci("a")
+    taken = api.create("/baselines", {"code": f"B-{tag}", "name": "b", "filters": {"q": tag}})
+    ci("b")
+    monkeypatch.setattr("app.services.baseline_service.MAX_CIS", 1)
+    assert refused(api.get(f"/baselines/{taken['id']}/comparison")) == (422, "DOMAIN_TOO_LARGE")

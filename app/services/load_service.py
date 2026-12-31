@@ -1,4 +1,6 @@
 """Loads CIs from a source. A value only replaces another from a source with the same or less say."""
+import json
+
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
@@ -6,6 +8,7 @@ from app.domain.exceptions import LoadRejectedError
 from app.schemas import LoadInput, LoadItem, utc_now
 from app.services import ci_service, provenance_service
 from app.services.audit_service import record
+from app.services.common import require_row
 
 ATTRIBUTES = ("name", "description", "environment", "criticality", "classification")
 
@@ -17,6 +20,7 @@ class _Rejected(Exception):
 class _Loader:
     def __init__(self, session: Session, source: dict, items: list[LoadItem]) -> None:
         self.session, self.source, self.now = session, source, utc_now()
+        self.keys = {item.source_key for item in items}
         self.types = dict(session.execute(text("SELECT code, id FROM ci_type WHERE is_active = 1")).all())
         self.sources = {s["id"]: s for s in provenance_service.list_sources(session)}
         self.manual = provenance_service.manual_id(session)
@@ -26,15 +30,29 @@ class _Loader:
             .bindparams(bindparam("keys", expanding=True)),
             {"source": source["id"], "keys": keys},
         ).all())
-        # Locked in one go and in order, so two loads of the same CIs wait instead of blocking each other.
-        rows = session.execute(
-            text("SELECT * FROM ci WHERE id IN :ids OR external_key IN :keys ORDER BY id FOR UPDATE").bindparams(
-                bindparam("ids", expanding=True), bindparam("keys", expanding=True)
+        # The database decides which keys are the same: it ignores case and accents.
+        external_keys = [item.external_key or item.source_key for item in items]
+        self.same = dict(session.execute(
+            text(
+                "SELECT k, HEX(WEIGHT_STRING(k)) FROM JSON_TABLE(:keys, '$[*]' COLUMNS"
+                " (k VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$')) j"
             ),
-            {"ids": [0, *self.linked.values()], "keys": [item.external_key or item.source_key for item in items]},
+            {"keys": json.dumps(external_keys)},
+        ).all())
+        found = session.execute(
+            text("SELECT id, external_key, HEX(WEIGHT_STRING(external_key)) FROM ci WHERE external_key IN :keys")
+            .bindparams(bindparam("keys", expanding=True)),
+            {"keys": external_keys},
+        ).all()
+        self.by_key = {weight: (ci_id, key) for ci_id, key, weight in found}
+        # Only by id, because any other search does not lock in order, and two writes could block each other.
+        rows = session.execute(
+            text("SELECT * FROM ci WHERE id IN :ids ORDER BY id FOR UPDATE").bindparams(
+                bindparam("ids", expanding=True)
+            ),
+            {"ids": sorted({0, *self.linked.values(), *(ci_id for ci_id, _ in self.by_key.values())})},
         ).mappings().all()
         self.cis = {row["id"]: {name: row[name] for name in ci_service.FIELDS} for row in rows}
-        self.by_key = {row["external_key"].casefold(): row["id"] for row in rows}
         ids = [0, *self.cis]
         self.taken = dict(session.execute(
             text("SELECT ci_id, source_key FROM ci_source WHERE source_id = :source AND ci_id IN :ids")
@@ -59,14 +77,18 @@ class _Loader:
         if type_id is None:
             raise _Rejected(f"there is no CI type {item.ci_type}")
         external_key = item.external_key or item.source_key
-        ci_id = self.linked.get(item.source_key) or self.by_key.get(external_key.casefold())
+        ci_id, same_key = self.linked.get(item.source_key), None
+        if ci_id is None:
+            ci_id, same_key = self.by_key.get(self.same[external_key], (None, None))
+        if same_key and same_key.casefold() != external_key.casefold():
+            raise _Rejected(f"its key cannot be told from {same_key}, which only differs in accents")
         values = {name: value for name in ATTRIBUTES if (value := getattr(item, name))}
         if ci_id is None:
             created = ci_service.insert_ci(
                 self.session, {"ci_type_id": type_id, "external_key": external_key} | values, self.source
             )
             self._link(item.source_key, created["id"])
-            self.by_key[external_key.casefold()] = created["id"]
+            self.by_key[self.same[external_key]] = created["id"], external_key
             return self._result(item, created["id"], "created", sorted(values), [], created["status"])
         return self._update(item, self.cis[ci_id], type_id, values)
 
@@ -74,8 +96,10 @@ class _Loader:
         ci_id = ci["id"]
         if ci["ci_type_id"] != type_id:
             raise _Rejected(f"ci id={ci_id} is of another type")
-        if (known := self.taken.get(ci_id)) not in (None, item.source_key):
-            raise _Rejected(f"ci id={ci_id} is already {known} in this source")
+        if (known := self.taken.get(ci_id, item.source_key)) != item.source_key:
+            if known in self.keys:
+                raise _Rejected(f"ci id={ci_id} is also {known} in this load")
+            self._relink(ci_id, known, item.source_key)
         changes, conflicts = {}, []
         for attribute, value in values.items():
             current = ci[attribute]
@@ -99,6 +123,16 @@ class _Loader:
             item, ci_id, "updated" if changes else "unchanged", sorted(changes), conflicts, ci["status"]
         )
 
+    def _relink(self, ci_id: int, known: str, source_key: str) -> None:
+        """The source gave the CI another key."""
+        ids = {"source": self.source["id"], "ci": ci_id}
+        self.session.execute(
+            text("UPDATE ci_source SET source_key = :key WHERE source_id = :source AND ci_id = :ci"),
+            ids | {"key": source_key},
+        )
+        record(self.session, "relink", "ci_source", ci_id,
+               ids | {"source_key": known}, ids | {"source_key": source_key})
+
     def _link(self, source_key: str, ci_id: int) -> None:
         self.session.execute(
             text(
@@ -118,6 +152,8 @@ class _Loader:
 
 def load(session: Session, source_code: str, payload: LoadInput) -> dict:
     """All the items or none. A rehearsal reports the rejected ones instead of failing."""
+    # One load at a time from each source, so none creates a CI that another is creating.
+    require_row(session, "data_source", provenance_service.source(session, source_code)["id"], lock=True)
     source = provenance_service.source(session, source_code)
     if source["code"] == provenance_service.MANUAL:
         raise LoadRejectedError(f"{provenance_service.MANUAL} is what people write by hand; use a source of its own")

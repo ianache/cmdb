@@ -42,7 +42,8 @@ def check(session: Session, *states: dict) -> None:
 
 
 def check_ids(session: Session, *ci_ids: int) -> None:
-    check(session, *(require_row(session, "ci", ci_id) for ci_id in ci_ids))
+    """Locks them, so none becomes protected while the write goes on."""
+    check(session, *[require_row(session, "ci", ci_id, lock=True) for ci_id in sorted(set(ci_ids))])
 
 
 def policy(session: Session) -> list[dict]:

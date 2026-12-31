@@ -12,18 +12,17 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # The default is for the previous version, which does not write this column.
     op.execute("""
         ALTER TABLE functionality_edge
-          ADD COLUMN from_date DATETIME(6) NULL,
+          ADD COLUMN from_date DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
           ADD COLUMN thru_date DATETIME(6) NULL
     """)
     op.execute(
         "UPDATE functionality_edge SET from_date = CONVERT_TZ(created_at, @@session.time_zone, '+00:00')"
     )
-    # The default is for the previous version, which does not write this column.
     op.execute("""
         ALTER TABLE functionality_edge
-          MODIFY from_date DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
           ADD COLUMN is_open TINYINT(1) AS (IF(thru_date IS NULL, 1, NULL)) STORED,
           ADD CONSTRAINT chk_fe_dates CHECK (thru_date IS NULL OR from_date < thru_date),
           ADD CONSTRAINT uq_fe_open UNIQUE (parent_functionality_id, child_functionality_id, is_open),

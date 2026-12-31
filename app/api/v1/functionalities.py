@@ -18,6 +18,11 @@ router = APIRouter(prefix="/api/v1", tags=["functionalities"])
 AsOf = Annotated[UtcDateTime | None, Query(description="How it was at this time; now if missing")]
 
 
+def _request(payload: FunctionalityInput | EdgeChildInput) -> dict:
+    """Without a date it is the request of the version before 0014, so its idempotency keys still count."""
+    return payload.model_dump(mode="json", exclude=set() if payload.from_date else {"from_date"})
+
+
 @router.post("/functionalities", status_code=201)
 def create_functionality(payload: FunctionalityInput, context: Editor, key: OptionalKey = None):
     return idempotent_write(
@@ -25,7 +30,7 @@ def create_functionality(payload: FunctionalityInput, context: Editor, key: Opti
         context=context,
         key=key,
         endpoint="POST:/api/v1/functionalities",
-        payload=payload.model_dump(mode="json"),
+        payload=_request(payload),
     )
 
 
@@ -38,7 +43,7 @@ def link_edge(functionality_id: int, payload: EdgeChildInput, context: Editor, k
         context=context,
         key=key,
         endpoint=f"POST:/api/v1/functionalities/{functionality_id}/edges",
-        payload=payload.model_dump(mode="json"),
+        payload=_request(payload),
     )
 
 

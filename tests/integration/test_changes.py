@@ -1,5 +1,9 @@
 """US-35: the external change behind each write."""
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
+from sqlalchemy import text
 
 from .conftest import refused, rel_payload, supersede_payload
 
@@ -113,3 +117,28 @@ def test_an_emergency_that_needed_nothing_leaves_nothing_pending(api, policy, ci
     assert api.patch(url, PROTECTED, headers=protected).status_code == 200
     assert api.patch(url, {"name": "c"}, headers=with_ref).status_code == 200
     assert api.get("/emergency-changes").json()["items"][:1] == before
+
+
+def test_a_ci_that_becomes_protected_meanwhile_counts(api, policy, admin, owner, ci, tag):
+    """The new functionality waits for the change that is protecting its CI, and then sees it."""
+    ci_id = ci("a")
+    with owner.engine.connect().execution_options(isolation_level="READ COMMITTED") as other:
+        other.execute(
+            text("UPDATE ci SET environment = 'PRODUCTION', criticality = 'CRITICAL' WHERE id = :id"), {"id": ci_id}
+        )
+        with ThreadPoolExecutor(1) as pool:
+            anchored = {"code": f"F-{tag}", "name": "f", "anchor_ci_id": ci_id}
+            answer = pool.submit(admin().post, "/functionalities", anchored)
+            time.sleep(0.7)
+            other.commit()
+            assert refused(answer.result()) == NEEDS_REF
+
+
+def test_regularizing_one_emergency_leaves_the_other(api, protected, tag):
+    headers = {"X-Change-Emergency": "true", "X-Request-ID": f"same-{tag}"}
+    for name in "bc":
+        api.patch(f"/cis/{protected}", {"name": name}, headers=headers)
+    [last, _] = api.get("/emergency-changes", pending=True, limit=2).json()["items"]
+    api.post(f"/emergency-changes/{last['id']}/regularize", {"change_ref": f"CHG-{tag}"})
+    [event] = api.get("/audit-events", change_ref=f"CHG-{tag}").json()["items"]
+    assert event["after"]["name"] == "c"

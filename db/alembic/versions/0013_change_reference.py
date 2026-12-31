@@ -17,9 +17,11 @@ def upgrade() -> None:
     op.execute("""
         ALTER TABLE audit_event
           ADD COLUMN change_ref VARCHAR(128) NULL,
-          ADD COLUMN emergency TINYINT(1) NOT NULL DEFAULT 0
+          ADD COLUMN emergency TINYINT(1) NOT NULL DEFAULT 0,
+          ADD COLUMN emergency_change_id BIGINT UNSIGNED NULL
     """)
     op.execute("CREATE INDEX idx_audit_change ON audit_event (change_ref, id)")
+    op.execute("CREATE INDEX idx_audit_emergency ON audit_event (emergency_change_id, id)")
     op.execute("""
         CREATE TABLE change_policy (
           environment VARCHAR(16) NOT NULL,
@@ -58,4 +60,8 @@ def downgrade() -> None:
     op.drop_table("emergency_change_ci")
     op.drop_table("emergency_change")
     op.drop_table("change_policy")
-    op.execute("ALTER TABLE audit_event DROP INDEX idx_audit_change, DROP COLUMN change_ref, DROP COLUMN emergency")
+    op.execute("""
+        ALTER TABLE audit_event
+          DROP INDEX idx_audit_change, DROP INDEX idx_audit_emergency,
+          DROP COLUMN change_ref, DROP COLUMN emergency, DROP COLUMN emergency_change_id
+    """)

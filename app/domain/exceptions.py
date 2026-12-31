@@ -72,6 +72,11 @@ class NotAnAttributeError(DomainError):
     http_status = 409
 
 
+class NothingDiffersError(DomainError):
+    code = "DOMAIN_NOTHING_DIFFERS"
+    http_status = 409
+
+
 class LoadRejectedError(DomainError):
     code = "DOMAIN_LOAD_REJECTED"
     http_status = 422

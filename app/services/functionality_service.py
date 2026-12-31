@@ -33,15 +33,19 @@ def _not_in_the_future(moment: datetime | None) -> datetime:
 
 
 def create_functionality(session: Session, payload: FunctionalityInput) -> dict:
-    change_service.check(session, require_row(session, "ci", payload.anchor_ci_id))
+    change_service.check_ids(session, payload.anchor_ci_id)
+    fields = payload.model_dump(exclude={"from_date"})
+    start = _not_in_the_future(payload.from_date) if payload.from_date else None
     new_id = insert(
         session,
         "INSERT INTO functionality (code, name, description, anchor_ci_id)"
         " VALUES (:code, :name, :description, :anchor_ci_id)",
-        **payload.model_dump(),
+        **fields,
     )
-    _anchor(session, new_id, payload.anchor_ci_id, None)
-    created = {"id": new_id} | payload.model_dump()
+    _anchor(session, new_id, payload.anchor_ci_id, start)
+    created = {"id": new_id} | fields
+    if start:
+        created["from_date"] = start.isoformat()
     record(session, "create", "functionality", new_id, after=created)
     return created
 
@@ -78,6 +82,7 @@ def reanchor(session: Session, functionality_id: int, payload: FunctionalityPatc
             text("UPDATE functionality SET anchor_ci_id = :ci WHERE id = :id"),
             {"ci": payload.anchor_ci_id, "id": functionality_id},
         )
+        after["from_date"] = start.isoformat()
     record(session, "update", "functionality", functionality_id, before, after)
     return after
 
@@ -124,7 +129,8 @@ def link_edge(session: Session, parent_id: int, child_id: int, from_date: dateti
     require_row(session, "functionality", parent_id)
     require_row(session, "functionality", child_id)
     start = _not_in_the_future(from_date)
-    # Every edge valid at some moment since then, so there is no cycle on any date in between.
+    # Every edge valid at some moment since then, even if not all at once: it may refuse an edge with a
+    # past date that makes no cycle, but never lets one in.
     since = "(e.thru_date IS NULL OR e.thru_date > :at)"
     below = [] if parent_id == child_id else _walk(session, child_id, "descendants", since, start)
     if parent_id == child_id or any(f["id"] == parent_id for f in below):

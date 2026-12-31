@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 
 def to_utc_naive(value: datetime) -> datetime:
@@ -189,6 +189,7 @@ class FunctionalityInput(Strict):
     name: str = Field(min_length=1, max_length=200)
     description: LongText | None = None
     anchor_ci_id: Id
+    from_date: UtcDateTime | None = Field(default=None, description="Of the anchor; since always if missing")
 
 
 class FunctionalityPatch(Strict):
@@ -276,6 +277,11 @@ class LoadItem(CiAttributes):
     ci_type: Code
     name: str = Field(min_length=1, max_length=200)
 
+    @field_validator("external_key", "description", "environment", "criticality", "classification", mode="before")
+    @classmethod
+    def _empty_is_missing(cls, value):
+        return None if value == "" else value
+
 
 class LoadInput(Strict):
     items: list[LoadItem] = Field(min_length=1, max_length=1000)
@@ -313,6 +319,9 @@ class VerificationInput(Strict):
     def _differences_only_if_it_differs(self):
         if (self.result == "MISMATCH") != bool(self.differences):
             raise ValueError("MISMATCH needs differences, and MATCH has none")
+        attributes = [d.attribute for d in self.differences if d.attribute != "other"]
+        if len(attributes) != len(set(attributes)):
+            raise ValueError("An attribute can only differ in one way")
         return self
 
 

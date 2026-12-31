@@ -88,3 +88,14 @@ def test_what_the_previous_version_writes_still_counts(api, owner, ci, tag):
     assert impacted(api, a) == {"p": b, "c": a}
     assert api.patch(f"/functionalities/{ids[1]}", {"anchor_ci_id": b}).status_code == 200
     assert impacted(api, a) == {} and impacted(api, a, "2026-01-01T00:00:00") == {"c": a}
+
+
+def test_a_functionality_can_have_a_start(api, ci, tag):
+    a, b = ci("a"), ci("b")
+    new = {"code": f"F-{tag}", "name": "f", "anchor_ci_id": a}
+    f = api.create("/functionalities", new | {"from_date": "2026-03-01T00:00:00"})
+    assert (impacted(api, a, "2026-02-01T00:00:00"), impacted(api, a, "2026-03-01T00:00:00")) == ({}, {"f": a})
+    moved = api.patch(f"/functionalities/{f['id']}", {"anchor_ci_id": b, "from_date": "2026-06-01T00:00:00"}).json()
+    assert moved["from_date"] == "2026-06-01T00:00:00"
+    event = api.get("/audit-events", object_type="functionality", object_id=f["id"]).json()["items"][0]
+    assert event["after"]["from_date"] == "2026-06-01T00:00:00"

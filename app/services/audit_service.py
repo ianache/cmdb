@@ -28,15 +28,18 @@ def record(
     session.execute(
         text(
             "INSERT INTO audit_event (occurred_at, actor, actor_name, channel, action, object_type, object_id,"
-            " before_json, after_json, reason, request_id, change_ref, emergency)"
+            " before_json, after_json, reason, request_id, change_ref, emergency,"
+            " emergency_change_id)"
             " VALUES (UTC_TIMESTAMP(6), :actor, :name, :channel, :action,"
-            " :type, :id, :before, :after, :reason, :request_id, :change_ref, :emergency)"
+            " :type, :id, :before, :after, :reason, :request_id, :change_ref, :emergency,"
+            " :emergency_change_id)"
         ),
         {
             "actor": context.principal.subject, "name": context.principal.name, "channel": context.channel,
             "action": action, "type": object_type, "id": str(object_id), "before": _json(before),
             "after": _json(after), "reason": context.reason, "request_id": context.request_id,
             "change_ref": context.change_ref, "emergency": context.emergency,
+            "emergency_change_id": session.info.get("emergency_change"),
         },
     )
     session.info["audit_events"] = session.info.get("audit_events", 0) + 1
@@ -60,8 +63,8 @@ def list_events(
         "actor": ("actor = :actor", actor),
         # Also what was done in an emergency that got this reference later.
         "change_ref": (
-            "(change_ref = :change_ref OR (emergency = 1 AND change_ref IS NULL AND (request_id, actor) IN"
-            " (SELECT request_id, actor FROM emergency_change WHERE change_ref = :change_ref)))", change_ref,
+            "(change_ref = :change_ref OR emergency_change_id IN"
+            " (SELECT id FROM emergency_change WHERE change_ref = :change_ref))", change_ref,
         ),
         "since": ("occurred_at >= :since", since),
         "until": ("occurred_at <= :until", until),

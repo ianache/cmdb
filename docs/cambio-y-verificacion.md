@@ -43,11 +43,14 @@ uv run python -m scripts.load_cis servidores.csv --source ESCANER --dry-run
 uv run python -m scripts.load_cis servidores.csv --source ESCANER
 ```
 
-La primera línea del CSV nombra las columnas. `source_key`, `ci_type` (código del tipo) y `name` son obligatorias; `external_key`, `description`, `environment`, `criticality` y `classification`, opcionales.
+El archivo es un CSV en UTF-8 o Windows-1252, separado por comas, punto y coma o tabuladores. La primera línea nombra las columnas. `source_key`, `ci_type` (código del tipo) y `name` son obligatorias; `external_key`, `description`, `environment`, `criticality` y `classification`, opcionales.
 
-- `--dry-run` hace la carga de verdad y la deshace: dice qué crearía, qué cambiaría, los conflictos y las filas erróneas.
+- `--dry-run` hace la carga de verdad y la deshace: dice qué crearía, qué cambiaría, los conflictos y las filas erróneas. Si hay alguna errónea, termina con código 1.
 - Cada lote de hasta 1000 filas entra entero o no entra. Un archivo mayor se parte en lotes: si uno falla, los anteriores quedan cargados. Corrige y repite el archivo.
 - Un CI se reconoce por su clave en la fuente. La primera vez, por `external_key`, que si falta es la clave de la fuente.
+- Si la fuente cambia la clave de un CI y `external_key` sigue igual, el CI es el mismo y toma la clave nueva.
+- Dos claves que solo difieren en acentos no se distinguen: la segunda se rechaza.
+- `--change-ref` y `--emergency` hacen lo mismo que en la API.
 - Una celda vacía no borra nada.
 - La carga no cambia la etapa. Los CIs nuevos nacen en `PLANNED`.
 
@@ -111,7 +114,9 @@ curl -X PATCH -H "$auth" --json '{"anchor_ci_id": 2, "from_date": "2026-06-01T00
 curl -H "$auth" --json '{}' $api/functionalities/1/edges/2/close
 ```
 
-Las fechas pueden ser pasadas, no futuras; si faltan, es ahora.
+- Las fechas pueden ser pasadas, no futuras; si faltan, es ahora.
+- Una funcionalidad nueva sin `from_date` está anclada desde siempre y aparece también en fechas pasadas.
+- Una arista con fecha pasada se rechaza si formaría un ciclo con otras posteriores a esa fecha, aunque no coincidan entre sí.
 
 ## Líneas base
 
@@ -137,5 +142,6 @@ uv run alembic upgrade head
 uv run python -m app.db.grants cmdb_app
 ```
 
+- La versión anterior sigue funcionando sobre el esquema nuevo, pero no aplica la política de cambio ni anota de dónde viene cada valor. No actives la política ni cargues archivos hasta haber parado todas sus instancias.
 - Todos los CIs en uso aparecen como vencidos hasta su primera verificación.
 - Las aristas del DAG que ya existían valen desde que se registraron: en fechas anteriores ya no aparecen. Los anclajes valen también hacia atrás.

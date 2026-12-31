@@ -21,7 +21,7 @@ def _view(row) -> dict:
 
 
 def create_offering(session: Session, payload: OfferingInput) -> dict:
-    ci = require_row(session, "ci", payload.service_ci_id)
+    ci = require_row(session, "ci", payload.service_ci_id, lock=True)
     if not require_row(session, "ci_type", ci["ci_type_id"])["is_service"]:
         raise NotAServiceError(f"ci id={ci['id']} is not a service")
     change_service.check(session, ci)

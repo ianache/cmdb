@@ -17,7 +17,10 @@ _IDS = bindparam("ids", expanding=True)
 def _scope_ids(session: Session, scope: dict) -> set[int]:
     if "ci_ids" in scope:
         return set(scope["ci_ids"])
-    return set(ci_service.matching(session, CiCriteria(**scope["filters"]), MAX_CIS + 1))
+    found = set(ci_service.matching(session, CiCriteria(**scope["filters"]), MAX_CIS + 1))
+    if len(found) > MAX_CIS:
+        raise TooLargeError(f"There are more than {MAX_CIS} CIs in the scope: narrow it down")
+    return found
 
 
 def _states(session: Session, ci_ids: set[int]) -> dict[str, dict[str, dict]]:
@@ -54,8 +57,6 @@ def _states(session: Session, ci_ids: set[int]) -> dict[str, dict[str, dict]]:
 def take(session: Session, payload: BaselineInput) -> dict:
     scope = payload.model_dump(mode="json", exclude={"code", "name"}, exclude_none=True)
     ci_ids = _scope_ids(session, scope)
-    if len(ci_ids) > MAX_CIS:
-        raise TooLargeError(f"A baseline holds at most {MAX_CIS} CIs: narrow it down")
     # Every write on a CI, its people or its relations locks it first, so this makes one consistent picture.
     known = set(session.execute(
         text("SELECT id FROM ci WHERE id IN :ids ORDER BY id FOR SHARE").bindparams(_IDS),

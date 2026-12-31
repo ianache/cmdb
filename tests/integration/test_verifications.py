@@ -72,6 +72,7 @@ def test_a_mismatch_leaves_what_differs(api, ci):
     {"result": "MISMATCH", "differences": [{"attribute": "environment", "found": "MARS"}]},
     {"result": "MISMATCH", "differences": [{"attribute": "status", "found": "ACTIVE"}]},
     {"result": "MISMATCH", "differences": [{"attribute": "name", "found": "x" * 201}]},
+    {"result": "MISMATCH", "differences": [{"attribute": "name", "found": "x"}, {"attribute": "name", "found": "y"}]},
 ])
 def test_bad_verifications(api, ci, wrong):
     assert api.post(f"/cis/{ci('a')}/verifications", wrong).status_code == 422
@@ -81,3 +82,8 @@ def test_dates(api, ci):
     url = f"/cis/{ci('a')}/verifications"
     assert refused(api.post(url, {"result": "MATCH", "verified_at": ago(-1)})) == (409, "DOMAIN_TEMPORAL_OVERLAP")
     assert api.post("/cis/999999999/verifications", {"result": "MATCH"}).status_code == 404
+
+
+def test_a_difference_differs(api, ci):
+    same = {"result": "MISMATCH", "differences": [{"attribute": "name", "found": "a"}]}
+    assert refused(api.post(f"/cis/{ci('a')}/verifications", same)) == (409, "DOMAIN_NOTHING_DIFFERS")

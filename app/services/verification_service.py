@@ -2,7 +2,7 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.domain.exceptions import AlreadyResolvedError, NotAnAttributeError, TemporalOverlapError
+from app.domain.exceptions import AlreadyResolvedError, NotAnAttributeError, NothingDiffersError, TemporalOverlapError
 from app.schemas import (
     DiscrepancyFilters,
     ResolveRequest,
@@ -52,6 +52,8 @@ def verify(session: Session, ci_id: int, payload: VerificationInput) -> dict:
     found = []
     for difference in payload.differences:
         recorded = None if difference.attribute == "other" else ci[difference.attribute]
+        if recorded == difference.found:
+            raise NothingDiffersError(f"{difference.attribute} is already recorded as {recorded}")
         found.append(
             provenance_service.differ(session, ci_id, difference.attribute, recorded, difference.found, None, at)
         )
@@ -96,8 +98,11 @@ def discrepancies(session: Session, filters: DiscrepancyFilters) -> dict:
 
 def resolve(session: Session, discrepancy_id: int, payload: ResolveRequest) -> dict:
     """ACCEPT writes the value that was found; KEEP and FIXED only close it."""
-    ci_id = require_row(session, "discrepancy", discrepancy_id)["ci_id"]
-    ci = ci_service.stored(session, ci_id, lock=True)  # always before the discrepancy, like every other write
+    row = require_row(session, "discrepancy", discrepancy_id)
+    # The source, the CI and the discrepancy, in the order in which a load locks them.
+    if row["source_id"]:
+        require_row(session, "data_source", row["source_id"], lock=True)
+    ci = ci_service.stored(session, row["ci_id"], lock=True)
     row = require_row(session, "discrepancy", discrepancy_id, lock=True)
     if row["resolved_at"]:
         raise AlreadyResolvedError(f"It was already closed as {row['resolution']}")
