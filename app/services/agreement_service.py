@@ -51,12 +51,11 @@ def _check(session: Session, fields: dict) -> None:
     start, end = fields["start_date"], fields["end_date"]
     if end and end < start:
         raise TemporalOverlapError("It cannot end before it starts")
-    if end and end < _today():
-        return  # a record of the past can be with a supplier that is no longer active
     supplier = require_row(session, "party", fields["supplier_id"], lock=True)
     if supplier["kind"] != "SUPPLIER":
         raise PartyKindError(f"{supplier['name']} is a {supplier['kind']}, not a SUPPLIER")
-    if not supplier["is_active"]:
+    ended = end and end < _today()  # what is past can be with a supplier that is no longer active
+    if not supplier["is_active"] and not ended:
         raise PartyInactiveError(f"{supplier['name']} is not active")
 
 

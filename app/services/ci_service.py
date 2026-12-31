@@ -41,16 +41,16 @@ _OVERDUE = f"""(c.status IN ('ACTIVE', 'MAINTENANCE')
 _INCOMPLETE = " OR ".join(["o.id IS NULL", "c.description = ''", *(f"c.{name} IS NULL" for name in _ATTRIBUTES)])
 _LEVELS = ("PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED")
 _LEVEL = f"FIELD({{}}.classification, {', '.join(map(repr, _LEVELS))})"  # 0 without one
-# The data `d` that a CI handles now.
+# The data `d` that a CI handles at `:now`, retired or not.
 _DATA = """
     FROM rel_role h
     JOIN rel_type y ON y.id = h.rel_type_id AND y.handles_data = 1
     JOIN rel l ON l.id = h.rel_id AND l.from_date <= :now AND (l.thru_date IS NULL OR l.thru_date > :now)
     JOIN rel_role i ON i.rel_id = h.rel_id AND i.role_slot = 2
-    JOIN ci d ON d.id = i.ci_id AND d.status <> 'RETIRED'
+    JOIN ci d ON d.id = i.ci_id
     WHERE h.role_slot = 1 AND h.ci_id = {}
 """
-_DATA_LEVEL = f"(SELECT MAX({_LEVEL.format('d')}) {_DATA.format('c.id')})"
+_DATA_LEVEL = f"(SELECT MAX({_LEVEL.format('d')}) {_DATA.format('c.id')} AND d.status <> 'RETIRED')"
 # What each filter of a search looks for. All of them are true or false, never null.
 _FLAGS = {
     "overdue": _OVERDUE,
@@ -65,7 +65,13 @@ _FLAGS = {
 }
 
 
-def _view(state: dict, ci_type: str, owner: dict | None, verified: datetime | None, days: int, now: datetime) -> dict:
+def _rank(classification: str | None) -> int:
+    return _LEVELS.index(classification) + 1 if classification else 0
+
+
+def _view(
+    state: dict, ci_type: str, owner: dict | None, verified: datetime | None, days: int, data_level: int, now: datetime
+) -> dict:
     """A CI as callers see it, with what nobody has filled in yet."""
     view = {name: state.get(name) for name in FIELDS} | {"ci_type": ci_type, "owner": owner}
     deadline = verified + timedelta(days=days) if verified and view["status"] in OWNED_STAGES else None
@@ -74,15 +80,14 @@ def _view(state: dict, ci_type: str, owner: dict | None, verified: datetime | No
         "last_verified_at": verified and verified.isoformat(),
         "verify_by": deadline and deadline.isoformat(),
         "overdue": view["status"] in OWNED_STAGES and (deadline is None or deadline < now),
+        "data_classification": _LEVELS[data_level - 1] if data_level else None,
+        "underclassified": view["status"] != "RETIRED" and data_level > _rank(view["classification"]),
     }
 
 
 def _row_view(row, now: datetime) -> dict:
     owner = {"party_id": row["owner_id"], "name": row["owner_name"]} if row["owner_id"] else None
-    return _view(row, row["ci_type"], owner, row["last_verified_at"], row["days"], now) | {
-        "data_classification": _LEVELS[row["data_level"] - 1] if row["data_level"] else None,
-        "underclassified": bool(row["underclassified"]),
-    }
+    return _view(row, row["ci_type"], owner, row["last_verified_at"], row["days"], row["data_level"] or 0, now)
 
 
 def _select(where: str) -> str:
@@ -90,7 +95,7 @@ def _select(where: str) -> str:
     return (
         f"SELECT {columns}, t.code AS ci_type, p.id AS owner_id, p.name AS owner_name,"
         f" {_LAST_VERIFIED} AS last_verified_at, {_DAYS.format('c.criticality')} AS days,"
-        f" {_DATA_LEVEL} AS data_level, {_FLAGS['underclassified']} AS underclassified {_FROM} WHERE {where}"
+        f" {_DATA_LEVEL} AS data_level {_FROM} WHERE {where}"
     )
 
 
@@ -228,7 +233,8 @@ def information(session: Session, ci_id: int) -> list[dict]:
     """The data that the CI handles now."""
     require_row(session, "ci", ci_id)
     rows = session.execute(
-        text(f"SELECT DISTINCT d.id, d.external_key, d.name, d.classification {_DATA.format(':ci')} ORDER BY d.id"),
+        text(f"SELECT DISTINCT d.id, d.external_key, d.name, d.classification {_DATA.format(':ci')}"
+             " AND d.status <> 'RETIRED' ORDER BY d.id"),
         {"ci": ci_id, "now": utc_now()},
     ).mappings()
     return [dict(row) for row in rows]
@@ -269,7 +275,22 @@ def _view_at(session: Session, ci_id: int, as_of: datetime) -> dict:
         ),
         {"id": ci_id, "at": as_of, "criticality": state.get("criticality")},
     ).one()
-    return _view(state, ci_type, dict(owner) if owner else None, verified, days, as_of)
+    level = _data_level_at(session, ci_id, as_of)
+    return _view(state, ci_type, dict(owner) if owner else None, verified, days, level, as_of)
+
+
+def _data_level_at(session: Session, ci_id: int, as_of: datetime) -> int:
+    """How the data was then. If that is not known, as it is now: a relation can be older than the record of it."""
+    levels = [0]
+    rows = session.execute(text(f"SELECT DISTINCT d.* {_DATA.format(':ci')}"), {"ci": ci_id, "now": as_of})
+    for row in rows.mappings().all():
+        try:
+            data = _state_at(session, dict(row), as_of)
+        except (NotFoundError, HistoryUnavailableError):
+            data = row
+        if data["status"] != "RETIRED":
+            levels.append(_rank(data.get("classification")))
+    return max(levels)
 
 
 def _state_at(session: Session, row: dict, as_of: datetime) -> dict:

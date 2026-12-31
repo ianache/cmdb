@@ -87,6 +87,11 @@ def test_an_agreement_is_with_an_active_supplier(api, ci, agreement, supplier, t
     payload = {"code": f"x-{tag}", "name": "x", "supplier_id": ci.team, "start_date": day(0)}
     ci("a")
     assert refused(api.post("/agreements", payload)) == (409, "DOMAIN_PARTY_KIND")
+    past = payload | {"end_date": day(0), "start_date": day(-9)}
+    for end in (0, -1):
+        past["end_date"] = day(end)
+        assert refused(api.post("/agreements", past)) == (409, "DOMAIN_PARTY_KIND")
+        assert refused(api.post("/agreements", past | {"supplier_id": 999999999})) == (404, "DOMAIN_NOT_FOUND")
     contract = agreement("a", end=5)
     off = {"is_active": False}
     assert refused(api.patch(f"/parties/{supplier}", off)) == (409, "DOMAIN_PARTY_IN_USE")
@@ -95,6 +100,7 @@ def test_an_agreement_is_with_an_active_supplier(api, ci, agreement, supplier, t
     assert refused(api.patch(f"/agreements/{contract}", {"end_date": day(9)})) == (409, "DOMAIN_PARTY_INACTIVE")
     assert api.patch(f"/agreements/{contract}", {"name": "old one"}).json()["name"] == "old one"
     assert refused(api.post("/agreements", payload | {"supplier_id": supplier})) == (409, "DOMAIN_PARTY_INACTIVE")
+    assert api.create("/agreements", past | {"supplier_id": supplier})["status"] == "EXPIRED"
 
 
 def test_dates_in_order(api, agreement, supplier, tag):

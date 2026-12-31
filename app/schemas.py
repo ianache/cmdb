@@ -404,12 +404,14 @@ class AgreementFilters(Strict):
 class FindingItem(Strict):
     """The CI goes in ci_id or in ci_key. A missing reference or url says nothing about it."""
 
-    finding_key: str = Field(min_length=1, max_length=128, description="Its key in the source")
+    finding_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)] = Field(
+        description="Its key in the source"
+    )
     ci_id: Id | None = None
     ci_key: str | None = Field(
         default=None, min_length=1, max_length=128, description="Key of the CI in the source, or else its external_key"
     )
-    title: str = Field(min_length=1, max_length=300)
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
     severity: Criticality
     status: FindingStatus
     reference: str | None = Field(default=None, min_length=1, max_length=128, description="Such as a CVE")

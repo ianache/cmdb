@@ -121,4 +121,5 @@ INSERT IGNORE INTO agreement (code, name, supplier_id, start_date)
   SELECT 'CT-BD', 'Soporte de bases de datos', id, '2026-01-01' FROM party
   WHERE external_key = 'proveedor-bd' AND kind = 'SUPPLIER';
 INSERT IGNORE INTO agreement_ci (agreement_id, ci_id, from_date)
-  SELECT a.id, c.id, '2026-01-01' FROM agreement a JOIN ci c ON c.external_key = 'bd-kilometraje' WHERE a.code = 'CT-BD';
+  SELECT a.id, c.id, '2026-01-01' FROM agreement a JOIN ci c ON c.external_key = 'bd-kilometraje'
+  WHERE a.code = 'CT-BD' AND NOT EXISTS (SELECT 1 FROM agreement_ci k WHERE k.agreement_id = a.id AND k.ci_id = c.id);

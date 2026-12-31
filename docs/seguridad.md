@@ -57,7 +57,7 @@ docker compose up -d --wait
 
 El proveedor debe incluir en el token uno o varios de estos roles. Los demás se ignoran, y un token sin ninguno no puede ni consultar.
 
-| Rol | Consultar | Escribir CIs, ofertas, relaciones, funcionalidades, trazabilidad, cargas, verificaciones y líneas base | Crear y configurar tipos de CI y de relación, personas, equipos, fuentes y políticas | Leer la auditoría |
+| Rol | Consultar | Escribir CIs, ofertas, relaciones, funcionalidades, trazabilidad, cargas, verificaciones, líneas base, contratos y hallazgos | Crear y configurar tipos de CI y de relación, personas, equipos, proveedores, fuentes y políticas | Leer la auditoría |
 |---|---|---|---|---|
 | `cmdb-reader` | Sí | | | |
 | `cmdb-editor` | Sí | Sí | | |

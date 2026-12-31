@@ -52,11 +52,12 @@ def test_values_formula_and_links_by_type(api, ci, fleet):
 def test_by_owner(api, ci, fleet):
     found = group(api, "owner", "owner", {"party_id": ci.team, "name": "team"})
     assert (found["completeness"]["numerator"], found["completeness"]["denominator"]) == (2, 3)
-    assert behind(api, found["completeness"]["failing_cis"]) == [fleet["bare"]]
+    failing = {code: behind(api, indicator["failing_cis"]) for code, indicator in found.items()}
+    assert failing == {"completeness": [fleet["bare"]], "accuracy": [fleet["wrong"]], "currency": [fleet["bare"]]}
 
 
 def test_every_link_lists_exactly_what_fails(api, owner, ci, fleet, tag):
-    """Also the CIs nobody owns, which only an old installation or the owner of the database can leave."""
+    """The tests above check the ids; this one, the counts of every group, also of the CIs nobody owns."""
     owner.exec_driver_sql("INSERT INTO ci (ci_type_id, external_key, name, status) VALUES (%s, %s, 'x', 'ACTIVE')",
                           (ci.type_id, f"orphan-{tag}"))
     for by in ("ci_type", "owner"):
@@ -70,7 +71,7 @@ def test_every_link_lists_exactly_what_fails(api, owner, ci, fleet, tag):
 
 
 def test_a_type_code_with_symbols_still_links(api, tag):
-    code = f"A&B +#{tag}"
+    code = f"AMP-{tag} +#&B"
     type_id = api.create("/ci-types", {"code": code, "name": "t"})["id"]
     team = api.create("/parties", {"kind": "TEAM", "external_key": f"o-{tag}", "name": "o"})["id"]
     ci_id = api.create("/cis", {"ci_type_id": type_id, "external_key": f"k-{tag}", "name": "k"})["id"]

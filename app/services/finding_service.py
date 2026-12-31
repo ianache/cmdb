@@ -57,6 +57,8 @@ def _resolve(session: Session, source_id: int, items: list[FindingItem]) -> dict
 def report(session: Session, source_code: str, payload: FindingsInput) -> dict:
     """All the items or none. What a source no longer reports stays as it was."""
     source = provenance_service.source(session, source_code)
+    if source["code"] == provenance_service.MANUAL:  # locking it would block every edit by hand
+        raise LoadRejectedError(f"{provenance_service.MANUAL} is what people write by hand; use a source of its own")
     require_row(session, "data_source", source["id"], lock=True)  # one report at a time from each source
     items = _resolve(session, source["id"], payload.items)
     rows = session.execute(

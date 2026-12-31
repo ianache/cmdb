@@ -94,6 +94,8 @@ def test_bad_reports_leave_nothing(api, ci, report, source, tag):
     assert report(good | {"ci_key": "x"}).status_code == 422
     assert report(good | {"url": "javascript:alert(1)"}).status_code == 422
     assert report(good | {"severity": "HUGE"}).status_code == 422
+    assert report(good | {"title": "  "}).status_code == 422
+    assert refused(report(good, code="MANUAL")) == (422, "DOMAIN_LOAD_REJECTED")  # it would block edits by hand
     assert refused(report(good, code="nope")) == (404, "DOMAIN_NOT_FOUND")
 
 

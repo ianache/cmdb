@@ -57,12 +57,12 @@ curl -X PATCH -H "$auth" --json "{\"roles\": [{\"role_slot\": 1, \"add_ci_type_i
 - El aviso no impide ninguna escritura.
 - No cuentan los datos retirados, los que no tienen clasificación ni los CIs retirados.
 - Solo cuenta quien trata los datos directamente: si una base de datos los guarda, relaciona también el servidor que la aloja cuando corresponda.
-- Los dos campos son siempre los de ahora; con `as_of` no aparecen.
+- Con `as_of`, los dos campos salen de las relaciones y las clasificaciones de esa fecha.
 - Un tipo de relación tuyo cuenta igual si lo creas con `handles_data: true`, con los datos en el rol 2.
 
 ## Vulnerabilidades
 
-La CMDB no escanea: guarda lo que informan tus herramientas, registradas como [fuentes](cambio-y-verificacion.md#carga-desde-archivo).
+La CMDB no escanea: guarda lo que informan tus herramientas, registradas como [fuentes](cambio-y-verificacion.md#carga-desde-archivo). `MANUAL` no sirve; para lo que encuentre una persona, crea otra fuente.
 
 ```bash
 curl -H "$auth" $api/sources/ESCANER/findings --json '{"items": [{
@@ -102,4 +102,4 @@ uv run python -m app.db.grants cmdb_app
 
 - La versión anterior sigue funcionando sobre el esquema nuevo, pero no aplica las reglas de proveedores: permite uno como dueño y desactivarlo con contratos.
 - **Si ya tenías un tipo `INFORMATION_ASSET` o `HANDLES_DATA`,** se conserva como estaba y la migración lo avisa. En el segundo caso, crea otro tipo de relación con `handles_data: true`.
-- Al volver a la versión anterior se borran los contratos y los hallazgos, y los proveedores quedan como equipos.
+- Al volver a la versión anterior se borran los contratos y los hallazgos, los proveedores quedan como equipos y tus tipos de relación pierden `handles_data`.

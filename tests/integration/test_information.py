@@ -35,6 +35,10 @@ def seen(api, ci_id):
     return found["data_classification"], found["underclassified"]
 
 
+def _now(owner):
+    return owner.exec_driver_sql("SELECT UTC_TIMESTAMP(6)").scalar().isoformat()
+
+
 def warned(api, tag, value=True):
     return [c["id"] for c in api.get("/cis", q=tag, underclassified=value).json()["items"]]
 
@@ -68,6 +72,26 @@ def test_the_warning_follows_the_data(api, ci, data, tag):
     assert warned(api, tag) == [host]
     assert api.post(f"/rels/{rel}/close", {"thru_date": "2026-02-01T00:00:00"}).status_code == 200
     assert seen(api, host) == (None, False)
+
+
+def test_the_warning_on_a_date(api, owner, ci, data):
+    """With the relations, the data and the CI as they were."""
+    host, asset = ci("host", classification="INTERNAL"), data("a", "INTERNAL")
+    data.link(host, asset)
+    unlinked = "2025-12-31T00:00:00"
+    moments = [_now(owner)]
+    for asset_change in ({"classification": "RESTRICTED"}, {"status": "RETIRED"}):
+        api.patch(f"/cis/{asset}", asset_change)
+        moments.append(_now(owner))
+    api.patch(f"/cis/{asset}", {"status": "PLANNED"})
+    api.patch(f"/cis/{host}", {"classification": "RESTRICTED"})
+    assert refused(api.get(f"/cis/{host}", as_of=unlinked))[0] == 404
+    then = [api.get(f"/cis/{host}", as_of=at).json() for at in moments]
+    assert [(c["data_classification"], c["underclassified"]) for c in then] == [
+        ("INTERNAL", False), ("RESTRICTED", True), (None, False),
+    ]
+    assert seen(api, host) == ("RESTRICTED", False)
+    assert api.get(f"/cis/{host}", as_of=_now(owner)).json() == api.get(f"/cis/{host}").json()
 
 
 def test_only_data_relations_count(api, ci, data, catalog, tag):
